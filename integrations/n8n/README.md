@@ -23,6 +23,12 @@ Sync now**, then imports the rows exactly as for a push. Server variables (Railw
 | `SAP_FEED_SCHEDULE` | `off` stops the schedule (Sync now still works) |
 | `DEFAULT_BU_CODE`, `DEFAULT_BU_NAME` | the unit receipts go to while SAP sends no branch (`INTEGRA`, `Integra Group`) |
 
+**Master Settings → Data feeds** shows each source (SAP for Integra Group today, MIS for the other units later), when
+it last pulled, when it last brought something new or changed, and the history of pulls: by default only the ones that
+added or changed receipts or skipped rows, with **Details** listing those receipts. A row exactly as already stored is
+not written again, so "Changed" means changed in SAP. API keys are only for systems that call the platform (the VMS,
+or a system that pushes); the pull needs none.
+
 The schedule runs inside the app server (`src/instrumentation-node.ts`) under a lease in `job_lease`, so it never runs
 twice at once. Every pull, including a failed call, is listed in Settings with its source (Schedule or Sync now).
 

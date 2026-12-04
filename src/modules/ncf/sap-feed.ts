@@ -42,10 +42,17 @@ const wib = (d: unknown, t?: unknown) => { const x = day(d); return x ? `${x}T${
 
 type Stats = {
   rows: number; suppliers: number; items: number; purchaseOrders: number;
-  poLines: { inserted: number; updated: number }; mrregs: { inserted: number; updated: number };
-  lines: { inserted: number; updated: number }; branchesUnmapped: number[];
+  poLines: { inserted: number; updated: number };
+  /** Receipts: new, changed in SAP since the last time, or exactly as already stored. */
+  mrregs: { inserted: number; updated: number; unchanged: number };
+  lines: { inserted: number; updated: number; unchanged: number };
+  newReceipts: string[]; changedReceipts: string[];
+  branchesUnmapped: number[];
   skipped: { row: number; mrreg: string; reason: string }[];
 };
+
+/** The unit SAP receipts belong to (SAP is Integra Group's ERP); a mapped SAP branch still wins. */
+export const sapFeedUnitCode = () => process.env.SAP_FEED_BU_CODE || process.env.DEFAULT_BU_CODE || null;
 
 /**
  * Takes a batch from the feed. `apiKeyId` is the import key that sent it (checked by the route).
@@ -56,7 +63,7 @@ export async function importSapMrreg(apiKeyId: number | null, body: unknown, fro
   if (!Array.isArray(b.rows)) throw new AppError('Send JSON: { "rows": [ ...query rows... ], "window": { "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" } }.');
   if (b.rows.length > SAP_FEED_MAX_ROWS) throw new AppError(`At most ${SAP_FEED_MAX_ROWS} rows per request; send the rest in further batches.`, 413);
   const rows = b.rows as SapMrregRow[];
-  const defaultBu = process.env.DEFAULT_BU_CODE ?? null;
+  const defaultBu = sapFeedUnitCode();
 
   return tx(async (c) => {
     const batch = (await one<{ id: number }>(c,
@@ -65,8 +72,10 @@ export async function importSapMrreg(apiKeyId: number | null, body: unknown, fro
       [apiKeyId, day(b.window?.from), day(b.window?.to), rows.length, from.origin ?? "push", from.triggeredBy ?? null]))!.id;
     const s: Stats = {
       rows: rows.length, suppliers: 0, items: 0, purchaseOrders: 0, poLines: { inserted: 0, updated: 0 },
-      mrregs: { inserted: 0, updated: 0 }, lines: { inserted: 0, updated: 0 }, branchesUnmapped: [], skipped: [],
+      mrregs: { inserted: 0, updated: 0, unchanged: 0 }, lines: { inserted: 0, updated: 0, unchanged: 0 },
+      newReceipts: [], changedReceipts: [], branchesUnmapped: [], skipped: [],
     };
+    const seen = new Set<string>();
     const seenMrreg = new Map<string, number>();
     const fallbackBu = defaultBu ? (await one<{ id: number }>(c, "select id from business_unit where code = $1", [defaultBu]))?.id ?? null : null;
 
@@ -78,6 +87,7 @@ export async function importSapMrreg(apiKeyId: number | null, body: unknown, fro
       if (need.length) { skip(`missing ${need.join(", ")}`); continue; }
       if (!day(r["Registration Date"])) { skip("Registration Date is not a date"); continue; }
 
+      seen.add(mrregNo);
       await c.query("savepoint feed_row");
       try {
         await importRow(c, r, batch, s, seenMrreg, fallbackBu);
@@ -89,11 +99,16 @@ export async function importSapMrreg(apiKeyId: number | null, body: unknown, fro
       }
     }
 
-    const result = { ...s, branchesUnmapped: [...new Set(s.branchesUnmapped)] };
+    // Every receipt the feed carried was seen in SAP now; the ones with no new or changed row are unchanged.
+    await c.query("update mrreg set last_seen_in_sap_at = now() where mrreg_no = any($1)", [[...seen]]);
+    s.mrregs.unchanged = [...seen].filter((m) => !s.newReceipts.includes(m) && !s.changedReceipts.includes(m)
+      && !s.skipped.some((x) => x.mrreg === m)).length;
+    const result = { ...s, branchesUnmapped: [...new Set(s.branchesUnmapped)],
+      newReceipts: s.newReceipts.slice(0, 1000), changedReceipts: s.changedReceipts.slice(0, 1000) };
     await c.query("update sap_import_batch set result = $2 where id = $1", [batch, JSON.stringify(result)]);
     await audit(c, {
       entity: "sap_import_batch", entityId: batch, action: "IMPORT", actorType: "SYSTEM",
-      newValue: `${rows.length} rows: ${s.mrregs.inserted} new / ${s.mrregs.updated} updated receipts, ${s.skipped.length} skipped`,
+      newValue: `${rows.length} rows: ${s.mrregs.inserted} new, ${s.mrregs.updated} changed, ${s.mrregs.unchanged} unchanged receipts, ${s.skipped.length} skipped`,
     });
     return { batch, ...result };
   });
@@ -106,6 +121,12 @@ async function importRow(c: PoolClient, r: SapMrregRow, batch: number, s: Stats,
   const vendor = str(r["Vendor Code"]);
   const itemCode = str(r["Item No."]);
   const uom = opt(r["UoM"]);
+
+  // Exactly the row already stored for this receipt line: nothing changed in SAP, so nothing is written.
+  const same = await one<{ same: boolean }>(c,
+    `select (r.row = $3::jsonb) as same from sap_mrreg_row r where r.mrreg_no = $1 and r.sap_line_id = $2
+       and exists (select 1 from mrreg m where m.mrreg_no = $1)`, [mrregNo, lineId, JSON.stringify(r)]);
+  if (same?.same) { s.lines.unchanged++; return; }
 
   // Supplier and item: SAP is the source of their names
   const sup = (await one<{ id: number; inserted: boolean }>(c,
@@ -190,7 +211,7 @@ async function importRow(c: PoolClient, r: SapMrregRow, batch: number, s: Stats,
       [mrregNo, bu, sup.id, str(r["No Surat Jalan Vendor"]) || "-", day(r["Tanggal Surat Jalan"]), day(r["Registration Date"]),
         str(r["Status"]).toUpperCase() || null, wib(r["Create Date"]), day(r["Confirm Date"]), wib(r["Close Date"], r["Close Time"]),
         int(r["MRReg Entry"]), branch, reasons.some((x) => x.reason || x.remarks) ? JSON.stringify(reasons) : null, !!mapped]))!;
-    if (h.inserted) s.mrregs.inserted++; else s.mrregs.updated++;
+    if (h.inserted) { s.mrregs.inserted++; s.newReceipts.push(mrregNo); } else { s.mrregs.updated++; s.changedReceipts.push(mrregNo); }
     mrreg = h.id;
     seenMrreg.set(mrregNo, mrreg);
   }
@@ -226,20 +247,48 @@ async function importRow(c: PoolClient, r: SapMrregRow, batch: number, s: Stats,
     [mrregNo, lineId, JSON.stringify(r), batch]);
 }
 
-/** The last batches received, for Master Settings (Super Admin). */
-export async function recentSapBatches(actor: Actor, limit = 10) {
+export type FeedBatch = {
+  id: number; received_at: Date; window_from: string | null; window_to: string | null; rows: number; origin: string;
+  by: string | null; error: string | null; inserted: number; changed: number; unchanged: number | null; skipped: number; unmapped: string;
+  /** What the batch did, receipt by receipt */
+  new_receipts: string[]; changed_receipts: string[]; skipped_rows: { row: number; mrreg: string; reason: string }[];
+};
+
+/**
+ * The feed's history for Master Settings → Data feeds (Super Admin), newest first. `changesOnly` keeps the batches that
+ * added or changed receipts, skipped rows or failed; the pulls that found nothing new are left out.
+ */
+export async function sapFeedHistory(actor: Actor, opts: { page?: number; size?: number; changesOnly?: boolean } = {}) {
   requireRole(actor, "SUPER_ADMIN");
-  return q<{ id: number; received_at: Date; window_from: string | null; window_to: string | null; rows: number; origin: string;
-    by: string | null; error: string | null; mrregs_inserted: number; mrregs_updated: number; skipped: number; first_skip: string | null; unmapped: string }>(
-    pool,
-    `select b.id, received_at, window_from, window_to, rows, origin, u.name as by, result->>'error' as error,
-       coalesce((result->'mrregs'->>'inserted')::int, 0) as mrregs_inserted, coalesce((result->'mrregs'->>'updated')::int, 0) as mrregs_updated,
-       coalesce(jsonb_array_length(result->'skipped'), 0) as skipped,
-       (result->'skipped'->0->>'mrreg') || ': ' || (result->'skipped'->0->>'reason') as first_skip,
-       coalesce((select string_agg(x, ', ') from jsonb_array_elements_text(result->'branchesUnmapped') x), '') as unmapped
-     from sap_import_batch b left join app_user u on u.id = b.triggered_by where source = 'mrreg' order by received_at desc limit $1`,
-    [limit],
-  );
+  const size = opts.size ?? 20;
+  const page = Math.max(1, opts.page ?? 1);
+  const where = `source = 'mrreg' and (not $1 or result ? 'error' or coalesce(jsonb_array_length(result->'skipped'), 0) > 0
+    or coalesce(jsonb_array_length(result->'newReceipts'), 0) > 0 or coalesce(jsonb_array_length(result->'changedReceipts'), 0) > 0)`;
+  const [rows, total] = await Promise.all([
+    q<FeedBatch>(pool,
+      `select b.id, received_at, window_from, window_to, rows, origin, u.name as by, result->>'error' as error,
+         coalesce((result->'mrregs'->>'inserted')::int, 0) as inserted, coalesce((result->'mrregs'->>'updated')::int, 0) as changed,
+         (result->'mrregs'->>'unchanged')::int as unchanged, coalesce(jsonb_array_length(result->'skipped'), 0) as skipped,
+         coalesce((select string_agg(x, ', ') from jsonb_array_elements_text(result->'branchesUnmapped') x), '') as unmapped,
+         coalesce(result->'newReceipts', '[]') as new_receipts, coalesce(result->'changedReceipts', '[]') as changed_receipts,
+         coalesce(result->'skipped', '[]') as skipped_rows
+       from sap_import_batch b left join app_user u on u.id = b.triggered_by where ${where}
+       order by received_at desc, b.id desc limit $2 offset $3`,
+      [!!opts.changesOnly, size, (page - 1) * size]),
+    one<{ n: number }>(pool, `select count(*)::int as n from sap_import_batch where ${where}`, [!!opts.changesOnly]),
+  ]);
+  return { rows, total: total?.n ?? 0, page, size };
+}
+
+/** The SAP source at a glance: receipts it brought, and when it last brought something new or changed. */
+export async function sapFeedSummary(actor: Actor) {
+  requireRole(actor, "SUPER_ADMIN");
+  return (await one<{ receipts: number; last_pull: Date | null; last_change: Date | null; unit: string | null }>(pool,
+    `select (select count(*)::int from mrreg where last_seen_in_sap_at is not null) as receipts,
+       (select max(received_at) from sap_import_batch where source = 'mrreg') as last_pull,
+       (select max(received_at) from sap_import_batch where source = 'mrreg' and (coalesce(jsonb_array_length(result->'newReceipts'), 0) > 0
+          or coalesce(jsonb_array_length(result->'changedReceipts'), 0) > 0)) as last_change,
+       (select code || ' · ' || name from business_unit where code = $1) as unit`, [sapFeedUnitCode()]))!;
 }
 
 // ---------- Pull: the platform calls the n8n webhook ----------
@@ -295,6 +344,7 @@ export async function pullSapMrreg(actor: Actor | null) {
     rows: rows.length,
     mrregsInserted: results.reduce((t, r) => t + r.mrregs.inserted, 0),
     mrregsUpdated: results.reduce((t, r) => t + r.mrregs.updated, 0),
+    mrregsUnchanged: results.reduce((t, r) => t + r.mrregs.unchanged, 0),
     skipped: results.reduce((t, r) => t + r.skipped.length, 0),
   };
 }

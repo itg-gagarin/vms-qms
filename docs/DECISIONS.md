@@ -12,7 +12,7 @@ record the change here with its date.
 | Nov 2026 | **Closing takes no verification note.** `ncf.closure_note` stays only for rows closed before migration 008. | `workflow.close`, migration 008 |
 | Nov 2026 | **The supplier's reply is kept as received.** The system does not re-type or interpret the CAPA in it. | `capa_response`, Supplier Outbox |
 | Nov 2026 | **NCF numbers start at 1** each period; numbers already used are skipped. Format and reset period are set in Master Settings. | `modules/ncf/numbering.ts` |
-| Nov 2026 | **Indonesian national holidays and cuti bersama 2026–2027** are loaded as calendar defaults (SKB 3 Menteri); Super Admin can change them. | migration 012, Master Settings → Working calendar |
+| Nov 2026 | **Indonesian national holidays and cuti bersama 2026–2027** are loaded as calendar defaults (SKB 3 Menteri); Super Admin can change them. | migration 012, Master Settings → Calendar |
 | Nov 2026 | **SAP Goods Receipt lists open receipts only** (no NCF yet, not cancelled in SAP). | migration 011 |
 | 26 Nov 2026 | **UI in shadcn/ui style with the INTEC colours**, replacing the INTEC component styles (green stays the advancing action; saving is near-black instead of indigo; Geist fonts). | `components.json`, `src/app/globals.css`, `src/components/ui` |
 | 26 Nov 2026 | **Database on Neon (Singapore)**, with the app moved to Railway's Singapore region alongside it; a fresh database with the demo data, not a copy of the old one. | [HANDOVER.md](HANDOVER.md) |

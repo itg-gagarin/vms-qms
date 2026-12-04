@@ -13,6 +13,7 @@
 | `DEFAULT_BU_CODE` | for imports | Business Unit that SAP receipts go to when no branch is mapped; the seed creates it (`INTEGRA` live) |
 | `DEFAULT_BU_NAME` | with the above | Its name for the seed (`Integra Group` live) |
 | `SAP_FEED_URL`, `SAP_FEED_API_KEY` | for the SAP feed | The n8n webhook the platform pulls receipts from, and its X-API-KEY ([integrations/n8n/README.md](../integrations/n8n/README.md)) |
+| `SAP_FEED_BU_CODE` | optional | The unit SAP receipts belong to (SAP is Integra Group's ERP); default `DEFAULT_BU_CODE` |
 | `SAP_FEED_SCHEDULE` | optional | `off` stops the 30-minute pull (Sync now still works) |
 | `SEED_PASSWORD` | optional | Password for the demo users the seed creates (default `demo1234`). Set it on any shared server |
 | `DEMO_DATA` | test servers only | `1` loads demo NCFs once at start-up. Never on real data; remove after one deploy |

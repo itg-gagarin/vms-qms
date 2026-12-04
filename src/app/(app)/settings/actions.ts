@@ -66,7 +66,7 @@ export async function syncSapNowAction(): Promise<ActionState> {
     const ran = await withLease(SAP_PULL_JOB, 15, async () => { r = await pullSapMrreg(user); });
     refresh();
     if (!ran || !r) return { error: "A pull is running right now. Try again in a minute." };
-    return { ok: `Synced ${r.rows} rows from SAP: ${r.mrregsInserted} new and ${r.mrregsUpdated} updated receipts${r.skipped ? `, ${r.skipped} rows skipped (see below)` : ""}.` };
+    return { ok: `Synced ${r.rows} rows from SAP: ${r.mrregsInserted} new, ${r.mrregsUpdated} changed, ${r.mrregsUnchanged} unchanged receipts${r.skipped ? `, ${r.skipped} rows skipped (see History)` : ""}.` };
   } catch (e) {
     refresh();
     if (e instanceof AppError) return { error: e.message };

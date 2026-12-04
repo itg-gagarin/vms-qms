@@ -6,13 +6,12 @@ import { Plus, Search } from "lucide-react";
 import { ClickableRow } from "@/components/ui/clickable-row";
 import { Modal } from "@/components/ui/modal";
 import { ModalForm } from "@/components/ui/modal-form";
-import { Avatar, EmptyState, PageHead, Section, Shell, StatePill, TableCard, Tabs } from "@/components/ui";
+import { Avatar, EmptyState, PageHead, Pager, paging, Section, Shell, StatePill, TableCard, Tabs } from "@/components/ui";
 import * as adm from "@/modules/admin";
 import * as numbering from "@/modules/ncf/numbering";
 import { ROLES } from "@/platform/access";
 import { API_SCOPES, listApiKeys } from "@/platform/api-keys";
-import { recentSapBatches, SAP_PULL_JOB, sapPullConfigured } from "@/modules/ncf/sap-feed";
-import { lastRun } from "@/platform/jobs";
+import { sapFeedHistory, sapFeedSummary, sapPullConfigured } from "@/modules/ncf/sap-feed";
 import { requireUser } from "@/platform/auth";
 import { hasRole, type Actor } from "@/platform/access";
 import { fmtDate, wib } from "@/platform/util";
@@ -26,10 +25,11 @@ const TABS = [
   { key: "positions", label: "Positions" },
   { key: "chain", label: "Approval chain" },
   { key: "numbering", label: "Numbering" },
-  { key: "workflow", label: "Reminders & targets" },
-  { key: "categories", label: "Problem categories" },
-  { key: "calendar", label: "Working calendar" },
+  { key: "workflow", label: "Reminders" },
+  { key: "categories", label: "Categories" },
+  { key: "calendar", label: "Calendar" },
   { key: "units", label: "Business units" },
+  { key: "feeds", label: "Data feeds" },
   { key: "api", label: "API keys" },
 ] as const;
 
@@ -50,6 +50,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {tab === "categories" && <Categories />}
       {tab === "calendar" && <Calendar year={Number(sp.year) || Number(wib(new Date()).date.slice(0, 4))} />}
       {tab === "units" && <Units />}
+      {tab === "feeds" && <DataFeeds user={user} sp={sp} />}
       {tab === "api" && <ApiKeys user={user} />}
     </Shell>
   );
@@ -373,17 +374,149 @@ async function Units() {
   );
 }
 
+// ---------- Data feeds ----------
+
+/**
+ * Where receipts come from: SAP (Integra Group) today, MIS (the other units) next. Each pull is listed; by default only
+ * the ones that added or changed something, so the list says when data arrived and what it was.
+ */
+async function DataFeeds({ user, sp }: { user: Actor; sp: Record<string, string | undefined> }) {
+  const all = sp.show === "all";
+  const { page, size } = paging(sp);
+  const [summary, history] = await Promise.all([sapFeedSummary(user), sapFeedHistory(user, { page, size, changesOnly: !all })]);
+  const pull = sapPullConfigured();
+  const scheduleOff = process.env.SAP_FEED_SCHEDULE === "off";
+  const base = process.env.APP_URL ?? "";
+  const at = (d: Date | null) => (d ? `${fmtDate(d)} ${wib(d).time} WIB` : "–");
+  const receiptLinks = (list: string[]) => (
+    <div className="flex flex-wrap gap-1.5">
+      {list.map((m) => <Link key={m} href={`/ncf/new?q=${m}`} className="num rounded-md border px-1.5 py-0.5 no-underline hover:bg-accent hover:no-underline">{m}</Link>)}
+    </div>
+  );
+  return (
+    <>
+      <Section title="Sources" description="Each source brings goods receipts (MRReg) and their POs into the platform, for one or more business units. The platform keeps its own copy, so a source being offline never removes data.">
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="flex flex-col gap-3 rounded-lg border p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="font-semibold">SAP Business One</div>
+                <div className="text-sm text-muted-foreground">for {summary.unit ?? "the default unit"}</div>
+              </div>
+              {pull ? <StatePill tone="emerald">Connected</StatePill> : <StatePill tone="slate">Not set</StatePill>}
+            </div>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+              <div><dt className="text-muted-foreground">How</dt><dd>The platform asks the n8n webhook</dd></div>
+              <div><dt className="text-muted-foreground">When</dt><dd>{scheduleOff ? "Only on Sync now" : "Every 30 min, Mon–Sat 06:00–21:00 WIB"}</dd></div>
+              <div><dt className="text-muted-foreground">Last pull</dt><dd className="num">{at(summary.last_pull)}</dd></div>
+              <div><dt className="text-muted-foreground">Last new or changed data</dt><dd className="num">{at(summary.last_change)}</dd></div>
+              <div><dt className="text-muted-foreground">Receipts from SAP</dt><dd className="num">{summary.receipts}</dd></div>
+            </dl>
+            {pull
+              ? <ActionForm action={syncSapNowAction}><Submit className="btn btn-commit">Sync now</Submit></ActionForm>
+              : <p className="text-sm text-muted-foreground">Set SAP_FEED_URL and SAP_FEED_API_KEY on the server to connect it.</p>}
+          </div>
+          <div className="flex flex-col gap-2 rounded-lg border border-dashed p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="font-semibold">MIS</div>
+                <div className="text-sm text-muted-foreground">for the other business units</div>
+              </div>
+              <StatePill tone="slate">Planned</StatePill>
+            </div>
+            <p className="text-sm text-muted-foreground">Integra&apos;s own ERP. It will appear here, with its own history, once it is connected.</p>
+          </div>
+        </div>
+      </Section>
+
+      <Section flush title="SAP history" description="Each pull from SAP: what it added, what changed since the last pull, and what it could not use. Open Details for the receipts.">
+        <div className="px-4 pt-3 sm:px-5">
+          <Tabs label="History filter" items={[
+            { href: "/settings?tab=feeds", label: "With changes", active: !all },
+            { href: "/settings?tab=feeds&show=all", label: "All pulls", active: all },
+          ]} />
+        </div>
+        {history.rows.length === 0 ? (
+          <EmptyState title={all ? "No pull yet" : "No changes yet"}>{all ? "Pulls show here once the source is connected." : "Pulls that added or changed receipts show here. See All pulls for every run."}</EmptyState>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table w-full">
+              <thead><tr>
+                <th scope="col">When</th><th scope="col">Started by</th><th scope="col" className="text-right">Rows</th>
+                <th scope="col" className="text-right">New</th><th scope="col" className="text-right">Changed</th><th scope="col" className="text-right">Unchanged</th>
+                <th scope="col" className="text-right">Skipped</th><th scope="col"><span className="sr-only">Details</span></th>
+              </tr></thead>
+              <tbody>
+                {history.rows.map((b) => {
+                  const has = b.new_receipts.length + b.changed_receipts.length + b.skipped_rows.length > 0 || !!b.error;
+                  return (
+                    <tr key={b.id}>
+                      <td className="num whitespace-nowrap">{at(b.received_at)}</td>
+                      <td>{b.origin === "pull" ? (b.by ? `Sync now · ${b.by}` : "Schedule") : "n8n push"}</td>
+                      <td className="num text-right">{b.rows}</td>
+                      <td className="num text-right">{b.inserted ? <span className="font-semibold text-tint-foreground">{b.inserted}</span> : 0}</td>
+                      <td className="num text-right">{b.changed}</td>
+                      <td className="num text-right text-muted-foreground">{b.unchanged ?? "–"}</td>
+                      <td className="num text-right">{b.error ? <span className="font-sans text-status-red">Failed</span> : b.skipped ? <span className="text-status-red">{b.skipped}</span> : 0}</td>
+                      <td className="text-right">
+                        {has && (
+                          <Modal label="Details" buttonClassName="btn h-7 px-2.5 md:h-7" title={`SAP pull · ${at(b.received_at)}`}
+                            description={`${b.rows} rows${b.window_from ? `, receipts registered ${b.window_from} to ${b.window_to}` : ""}.`}>
+                            <div className="flex flex-col gap-4 text-sm">
+                              {b.error && <p className="text-status-red">{b.error}</p>}
+                              {b.new_receipts.length > 0 && <div><div className="mb-1.5 font-medium">New receipts ({b.new_receipts.length})</div>{receiptLinks(b.new_receipts)}</div>}
+                              {b.changed_receipts.length > 0 && <div><div className="mb-1.5 font-medium">Changed in SAP ({b.changed_receipts.length})</div>{receiptLinks(b.changed_receipts)}</div>}
+                              {b.skipped_rows.length > 0 && (
+                                <div><div className="mb-1.5 font-medium">Skipped rows ({b.skipped_rows.length})</div>
+                                  <ul className="flex flex-col gap-1">{b.skipped_rows.map((x, i) => <li key={i}><span className="num">{x.mrreg || `row ${x.row + 1}`}</span> · {x.reason}</li>)}</ul>
+                                </div>
+                              )}
+                              {b.unmapped && <p className="text-muted-foreground">SAP branches with no unit: <span className="num">{b.unmapped}</span></p>}
+                            </div>
+                          </Modal>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Pager total={history.total} page={history.page} size={history.size} base={{ tab: "feeds", show: all ? "all" : undefined }} />
+      </Section>
+
+      <details className="rounded-xl border bg-card p-4 text-sm shadow-sm">
+        <summary className="cursor-pointer font-medium">Push instead of pull (optional, for n8n or another system)</summary>
+        <div className="mt-3 flex flex-col gap-2">
+          <p className="text-muted-foreground">Not needed today: the platform pulls from n8n. If a system should send receipts to the platform instead, make an <b>Import</b> key in API keys and post the rows here.</p>
+          <pre className="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-[12px] leading-relaxed">{`POST ${base}/api/import/sap/mrreg
+X-API-Key: vms_xxxxxxxx_…   (Import key)
+{ "rows": [ { "No. MRReg": 260014520, "MRReg Line": 1, … } ] }`}</pre>
+        </div>
+      </details>
+    </>
+  );
+}
+
 // ---------- API keys ----------
 
-/** Keys for other Integra systems (the VMS) to read NCF rows and responsiveness. */
+/** Keys for other systems that call the platform: the VMS reads (Read), a system that pushes receipts (Import). */
 async function ApiKeys({ user }: { user: Actor }) {
-  const [keys, batches, lastPull] = await Promise.all([listApiKeys(user), recentSapBatches(user), lastRun(SAP_PULL_JOB)]);
-  const pull = sapPullConfigured();
+  const keys = await listApiKeys(user);
   const base = process.env.APP_URL ?? "";
   return (
     <>
-      <Section flush title="API keys" description="Access for other Integra systems: Read keys for the VMS, Import keys for the SAP feed from n8n. A key does one of the two. It is shown once when it is made; only a hash is kept.">
-        {keys.length === 0 ? <EmptyState title="No key yet">Make one for each system that reads NCF data, so each can be revoked on its own.</EmptyState> : (
+      <Section title="Who needs a key">
+        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
+          <li>A key lets <b>another system call this platform</b>. People never need one, and the SAP feed does not either: the platform calls n8n with n8n&apos;s own key, kept on the server (see Data feeds).</li>
+          <li><b>Read</b>: the VMS, to read NCF rows and supplier responsiveness (<code>/api/v1</code>).</li>
+          <li><b>Import</b>: only if a system should <i>push</i> receipts to the platform instead of being pulled. Not used today.</li>
+          <li>Make one key per system, so each can be revoked on its own. The key is shown once; copy it into that system.</li>
+        </ul>
+      </Section>
+      <Section flush title="API keys">
+        {keys.length === 0 ? <EmptyState title="No key yet">Make one when the VMS (or another system) is ready to connect.</EmptyState> : (
           <table className="table w-full">
             <thead><tr><th scope="col">Name</th><th scope="col">Scope</th><th scope="col">Key starts</th><th scope="col">Made</th><th scope="col">Last used</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Revoke</span></th></tr></thead>
             <tbody>
@@ -410,7 +543,7 @@ async function ApiKeys({ user }: { user: Actor }) {
         )}
         <ActionForm action={createApiKeyAction} className="border-t border-border px-4 py-3">
           <div className="flex flex-wrap items-center gap-3">
-            <input name="name" required minLength={2} placeholder="Used by, e.g. VMS reports or n8n SAP feed" aria-label="Key name" className="input max-w-xs" />
+            <input name="name" required minLength={2} placeholder="Which system, e.g. VMS reports" aria-label="Key name" className="input max-w-xs" />
             <select name="scope" defaultValue="read" aria-label="What the key may do" className="input w-auto">
               {API_SCOPES.map((x) => <option key={x.scope} value={x.scope}>{x.label}: {x.hint}</option>)}
             </select>
@@ -418,46 +551,11 @@ async function ApiKeys({ user }: { user: Actor }) {
           </div>
         </ActionForm>
       </Section>
-      <Section flush title="SAP feed" description={`Receipts and POs from SAP Business One. The platform pulls the MRReg + PO rows from the n8n webhook ${
-        process.env.SAP_FEED_SCHEDULE === "off" ? "when someone presses Sync now (the schedule is off on this server)" : "every 30 minutes, Monday to Saturday 06:00-21:00 WIB, and on Sync now"
-      }; n8n can also push them to the endpoint below with an Import key.`}
-        actions={pull ? (
-          <ActionForm action={syncSapNowAction}><Submit className="btn btn-commit">Sync now</Submit></ActionForm>
-        ) : undefined}>
-        <div className="flex flex-col gap-3 px-4 py-3 sm:px-5">
-          <p className="text-sm">
-            {pull
-              ? <>Webhook <StatePill tone="emerald">Connected</StatePill> <span className="text-muted-foreground">Last pull: {lastPull ? `${fmtDate(lastPull)} ${wib(lastPull).time} WIB` : "not yet"}.</span></>
-              : <>Webhook <StatePill tone="slate">Not set</StatePill> <span className="text-muted-foreground">Set SAP_FEED_URL and SAP_FEED_API_KEY on the server to pull from n8n.</span></>}
-          </p>
-          <pre className="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-[12px] leading-relaxed">{`POST ${base}/api/import/sap/mrreg
-X-API-Key: vms_xxxxxxxx_…   (Import key)
-{ "window": { "from": "2026-11-01", "to": "2026-11-26" }, "rows": [ { "No. MRReg": 260014520, "MRReg Line": 1, … } ] }`}</pre>
-        </div>
-        {batches.length === 0 ? <EmptyState title="Nothing received yet">The last batches from n8n show here, with what was added and what was skipped.</EmptyState> : (
-          <table className="table w-full">
-            <thead><tr><th scope="col">Received</th><th scope="col">From</th><th scope="col">Window</th><th scope="col" className="text-right">Rows</th><th scope="col" className="text-right">Receipts new / updated</th><th scope="col" className="text-right">Skipped</th><th scope="col">Unmapped branches</th></tr></thead>
-            <tbody>
-              {batches.map((b) => (
-                <tr key={b.id}>
-                  <td className="num">{fmtDate(b.received_at)} {wib(b.received_at).time}</td>
-                  <td>{b.origin === "pull" ? (b.by ? `Sync now · ${b.by}` : "Schedule") : "n8n push"}</td>
-                  <td className="num">{b.window_from ? `${b.window_from} → ${b.window_to ?? ""}` : "–"}</td>
-                  <td className="num text-right">{b.rows}</td>
-                  <td className="num text-right">{b.mrregs_inserted} / {b.mrregs_updated}</td>
-                  <td className="num text-right">{b.skipped ? <span className="text-status-red" title={b.first_skip ?? ""}>{b.skipped}</span> : 0}</td>
-                  <td className="num">{b.error ? <span className="font-sans text-status-red">{b.error}</span> : b.unmapped || "–"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Section>
       <Section title="How the VMS reads the data">
         <div className="flex flex-col gap-3 text-[13px]">
           <p>Send the key in the <code>Authorization: Bearer</code> header (or <code>X-API-Key</code>). Dates are the day the NCF was raised (WIB). Drafts are not included.</p>
-          <pre className="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-[12px] leading-relaxed">{`GET ${base}/api/v1/ncfs?from=2026-01-01&to=2026-12-31&status=CLOSED&supplier=VLP00412&bu=BU-DEMO&page=1&size=100
-GET ${base}/api/v1/responsiveness?from=2026-01-01&to=2026-12-31&bu=BU-DEMO`}</pre>
+          <pre className="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-[12px] leading-relaxed">{`GET ${base}/api/v1/ncfs?from=2026-01-01&to=2026-12-31&status=CLOSED&supplier=VLP00412&bu=INTEGRA&page=1&size=100
+GET ${base}/api/v1/responsiveness?from=2026-01-01&to=2026-12-31&bu=INTEGRA`}</pre>
           <p className="text-muted-foreground"><code>/ncfs</code> returns rows with items and every timestamp (raised, submitted, approved, sent, reply received, closed) and the working-day figures. <code>/responsiveness</code> returns the Reports page figures: summary, per supplier, per month, per status and per category.</p>
         </div>
       </Section>

@@ -51,8 +51,9 @@ describe("SAP feed", () => {
     const demo = (await one<{ id: number }>(pool, "select id from business_unit where code = 'BU-DEMO'"))!.id;
     await adm.saveUnit(admin, demo, "BU-DEMO", "Demo Business Unit", 1);
     const r = await ncf.importSapMrreg(null, { window: { from: "2026-11-01", to: "2026-11-26" }, rows });
-    assert.deepEqual(r.mrregs, { inserted: 2, updated: 0 });
-    assert.deepEqual(r.lines, { inserted: 3, updated: 0 });
+    assert.deepEqual(r.mrregs, { inserted: 2, updated: 0, unchanged: 0 });
+    assert.deepEqual(r.lines, { inserted: 3, updated: 0, unchanged: 0 });
+    assert.deepEqual(r.newReceipts, ["269900001", "269900002"]);
     assert.deepEqual(r.branchesUnmapped, [7]);
     assert.equal(r.skipped.length, 0);
 
@@ -78,11 +79,15 @@ describe("SAP feed", () => {
     assert.ok((await ncf.searchMrreg(qc, "269900001")).length === 1);
   });
 
-  test("sending the same rows again adds nothing; changes in SAP update the rows", async () => {
+  test("sending the same rows again writes nothing; a change in SAP updates only that receipt", async () => {
+    const same = await ncf.importSapMrreg(null, { rows });
+    assert.deepEqual([same.mrregs, same.lines], [{ inserted: 0, updated: 0, unchanged: 2 }, { inserted: 0, updated: 0, unchanged: 3 }]);
+    assert.deepEqual([same.newReceipts, same.changedReceipts], [[], []]);
     const changed = rows.map((x, i) => (i === 0 ? { ...x, "Status": "CLOSED", "Close Date": "2026-11-25", "Close Time": 1430 } : x));
     const r = await ncf.importSapMrreg(null, { rows: changed });
-    assert.deepEqual(r.mrregs, { inserted: 0, updated: 2 });
-    assert.deepEqual(r.lines, { inserted: 0, updated: 3 });
+    assert.deepEqual(r.mrregs, { inserted: 0, updated: 1, unchanged: 1 });
+    assert.deepEqual(r.lines, { inserted: 0, updated: 1, unchanged: 2 });
+    assert.deepEqual(r.changedReceipts, ["269900001"]);
     assert.equal((await one<{ n: number }>(pool, "select count(*)::int as n from mrreg_line l join mrreg m on m.id = l.mrreg_id where m.mrreg_no like '2699%'"))!.n, 3);
     const m = (await one<{ sap_status: string; closed: string }>(pool,
       "select sap_status, to_char(sap_closed_at at time zone 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') as closed from mrreg where mrreg_no = '269900001'"))!;
@@ -149,7 +154,11 @@ describe("SAP feed, pull from the n8n webhook", () => {
       fail = true;
       await assert.rejects(ncf.pullSapMrreg(null), /Pull failed: the webhook answered HTTP 500/);
       assert.match((await one<{ e: string }>(pool, "select result->>'error' as e from sap_import_batch order by id desc limit 1"))!.e, /HTTP 500/);
-      const shown = await ncf.recentSapBatches(admin);
+      const shown = (await ncf.sapFeedHistory(admin, { size: 5 })).rows;
+      const changesOnly = await ncf.sapFeedHistory(admin, { size: 100, changesOnly: true });
+      const everything = await ncf.sapFeedHistory(admin, { size: 100 });
+      assert.ok(changesOnly.total < everything.total, "pulls that found nothing new are left out of With changes");
+      assert.ok(changesOnly.rows.every((b) => b.error || b.inserted || b.changed || b.skipped));
       assert.equal(shown[0].origin, "pull");
       assert.match(shown[0].error!, /HTTP 500/);
     } finally {

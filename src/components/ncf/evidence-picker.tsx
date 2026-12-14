@@ -2,6 +2,7 @@
 
 import { Camera, Paperclip, Video, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useDirectUpload } from "@/components/ui/direct-upload";
 
 const ACCEPT = "image/*,video/mp4,video/quicktime,application/pdf,.docx,.xlsx";
 
@@ -10,7 +11,8 @@ const ACCEPT = "image/*,video/mp4,video/quicktime,application/pdf,.docx,.xlsx";
  * from the gallery or the computer. Everything picked collects in one list (several camera shots in a row too) and is
  * sent together as `files` with the surrounding form.
  */
-export function EvidencePicker() {
+export function EvidencePicker({ direct = false }: { direct?: boolean }) {
+  useDirectUpload(direct, "evidence");
   // Each picked file with its preview link (images only), made when the file is added.
   const [items, setItems] = useState<{ file: File; url: string | null }[]>([]);
   const carrier = useRef<HTMLInputElement>(null);

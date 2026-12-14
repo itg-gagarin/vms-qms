@@ -6,6 +6,7 @@ import type { ActionState } from "@/components/ui/action-form";
 import { requireUser } from "@/platform/auth";
 import * as ncf from "@/modules/ncf";
 import * as pur from "@/modules/ncf/purchasing";
+import { parseBlobRefs } from "@/platform/files";
 import { AppError } from "@/platform/util";
 
 const id = (d: FormData) => Number(d.get("id"));
@@ -66,10 +67,10 @@ export async function removeItemAction(_: ActionState, d: FormData) {
 
 export async function addEvidenceAction(_: ActionState, d: FormData) {
   const user = await requireUser();
-  const files = d.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   const note = s(d, "note");
-  if (!files.length && !note.trim()) return { error: "Choose a file or write a note." };
   return run(async () => {
+    const files = [...d.getAll("files").filter((f): f is File => f instanceof File && f.size > 0), ...parseBlobRefs(d.get("blobs"))];
+    if (!files.length && !note.trim()) return { error: "Choose a file or write a note." };
     await ncf.addEvidence(user, id(d), files, note);
     return { ok: "Evidence added." };
   });
@@ -131,7 +132,7 @@ export async function markReturnedAction(_: ActionState, d: FormData): Promise<A
   try {
     await pur.markReturned(user, id(d), {
       receivedAt: pur.parseWib(s(d, "received_at")),
-      files: d.getAll("files").filter((f): f is File => f instanceof File),
+      files: [...d.getAll("files").filter((f): f is File => f instanceof File && f.size > 0), ...parseBlobRefs(d.get("blobs"))],
       note: s(d, "note"),
     });
   } catch (e) {

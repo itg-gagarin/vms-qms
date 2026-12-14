@@ -4,7 +4,7 @@ import type { PoolClient } from "pg";
 import { requireRole, type Actor } from "@/platform/access";
 import { audit } from "@/platform/audit";
 import { one, q, tx } from "@/platform/db";
-import { LIMITS, saveFile } from "@/platform/files";
+import { LIMITS, saveFile, type IncomingFile } from "@/platform/files";
 import { enqueue, usersWithRole } from "@/platform/outbox";
 import { checkPassword } from "@/platform/signature";
 import { AppError, appUrl, canonicalJson, num, randomToken, sha256, wib } from "@/platform/util";
@@ -145,7 +145,7 @@ export async function removeItem(actor: Actor, id: number, itemId: number) {
   });
 }
 
-export async function addEvidence(actor: Actor, id: number, files: File[], note: string) {
+export async function addEvidence(actor: Actor, id: number, files: IncomingFile[], note: string) {
   return tx(async (c) => {
     await draftForEdit(c, actor, id);
     const count = await one<{ n: number }>(c, "select count(*)::int as n from evidence where ncf_id = $1 and kind <> 'NOTE'", [id]);

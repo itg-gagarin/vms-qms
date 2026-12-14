@@ -4,8 +4,9 @@ import type { NextConfig } from "next";
 // Version skew: a browser tab opened before a deploy still runs the old JavaScript, and its buttons call Server
 // Actions the new server no longer has ("Failed to find Server Action", shown as "This page couldn't load").
 // With a deploymentId, Next.js notices the mismatch and reloads the page instead. The id must be the same at build
-// time and at runtime, so the Docker build writes it to .deployment-id and both read it from there.
+// time and at runtime: on Vercel it is the deployment's own id; the Docker build writes it to .deployment-id.
 function deploymentId() {
+  if (process.env.VERCEL_DEPLOYMENT_ID) return process.env.VERCEL_DEPLOYMENT_ID;
   try {
     return readFileSync(".deployment-id", "utf8").trim() || undefined;
   } catch {

@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import type { ActionState } from "@/components/ui/action-form";
 import * as adm from "@/modules/admin";
 import * as numbering from "@/modules/ncf/numbering";
+import { pullSapMrreg, SAP_PULL_JOB } from "@/modules/ncf/sap-feed";
+import { withLease } from "@/platform/jobs";
 import { createApiKey, revokeApiKey } from "@/platform/api-keys";
 import { requireUser } from "@/platform/auth";
 import type { Role } from "@/platform/access";
@@ -46,10 +48,27 @@ export const addRolesAction = async (_: ActionState, d: FormData) =>
 export async function createApiKeyAction(_: ActionState, d: FormData): Promise<ActionState> {
   const user = await requireUser();
   try {
-    const key = await createApiKey(user, s(d, "name"));
+    const key = await createApiKey(user, s(d, "name"), s(d, "scope") === "import" ? "import" : "read");
     refresh();
     return { secret: key };
   } catch (e) {
+    if (e instanceof AppError) return { error: e.message };
+    throw e;
+  }
+}
+
+/** "Sync now": pull the SAP rows from the n8n webhook at once. */
+export async function syncSapNowAction(): Promise<ActionState> {
+  const user = await requireUser();
+  try {
+    // Same lease as the schedule: never two pulls at once, and "Last pull" counts this one
+    let r: Awaited<ReturnType<typeof pullSapMrreg>> | undefined;
+    const ran = await withLease(SAP_PULL_JOB, 15, async () => { r = await pullSapMrreg(user); });
+    refresh();
+    if (!ran || !r) return { error: "A pull is running right now. Try again in a minute." };
+    return { ok: `Synced ${r.rows} rows from SAP: ${r.mrregsInserted} new, ${r.mrregsUpdated} changed, ${r.mrregsUnchanged} unchanged receipts${r.skipped ? `, ${r.skipped} rows skipped (see History)` : ""}.` };
+  } catch (e) {
+    refresh();
     if (e instanceof AppError) return { error: e.message };
     throw e;
   }
@@ -79,7 +98,7 @@ export const removeRoleAction = async (_: ActionState, d: FormData) =>
   run("Role removed.", (u) => adm.removeRole(u, Number(d.get("role_id"))));
 
 export const saveUnitAction = async (_: ActionState, d: FormData) =>
-  run("Saved.", (u) => adm.saveUnit(u, n(d, "id"), s(d, "code"), s(d, "name")));
+  run("Saved.", (u) => adm.saveUnit(u, n(d, "id"), s(d, "code"), s(d, "name"), n(d, "sap_branch")));
 
 export const saveChainAction = async (_: ActionState, d: FormData) =>
   run("Approval chain saved. It applies to NCFs submitted from now on.", (u) =>

@@ -14,6 +14,19 @@ type Action = (prev: ActionState, data: FormData) => Promise<ActionState>;
 
 const Pending = createContext(false);
 
+/**
+ * A field that must do work before the form is sent (e.g. upload files straight to storage and replace them with
+ * references) registers a step here; the form waits for every step, then runs the action.
+ */
+type Prepare = (data: FormData) => Promise<void>;
+const Prepares = createContext<((fn: Prepare) => () => void) | null>(null);
+export function usePrepare(fn: Prepare) {
+  const register = useContext(Prepares);
+  const latest = useRef(fn);
+  useEffect(() => { latest.current = fn; });
+  useEffect(() => register?.((d) => latest.current(d)), [register]);
+}
+
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 /** The field's name as the user sees it: its label, else its aria-label or placeholder. */
@@ -56,8 +69,13 @@ export function ActionForm({
   /** Called once each time the action succeeds (e.g. a modal closes itself). */
   onOk?: () => void;
 }) {
-  const [state, formAction, pending] = useActionState(action, {});
+  const [state, formAction, acting] = useActionState(action, {});
   const ref = useRef<HTMLFormElement>(null);
+  const prepares = useRef(new Set<Prepare>());
+  const [register] = useState(() => (fn: Prepare) => { prepares.current.add(fn); return () => void prepares.current.delete(fn); });
+  const [preparing, setPreparing] = useState(false);
+  const [prepError, setPrepError] = useState<string | null>(null);
+  const pending = acting || preparing;
   const [invalid, setInvalid] = useState<{ name: string; why: string }[]>([]);
   const shown = useRef<ActionState>(state);
 
@@ -103,11 +121,29 @@ export function ActionForm({
           }
         }
         setInvalid([]);
+        setPrepError(null);
         const data = new FormData(form, submitter);
-        startTransition(() => formAction(data));
+        if (prepares.current.size === 0) { startTransition(() => formAction(data)); return; }
+        setPreparing(true);
+        void (async () => {
+          try {
+            for (const fn of prepares.current) await fn(data);
+            startTransition(() => formAction(data));
+          } catch (err) {
+            setPrepError(err instanceof Error ? err.message : "The upload failed; try again.");
+          } finally {
+            setPreparing(false);
+          }
+        })();
       }}
     >
-      <Pending value={pending}>{children}</Pending>
+      <Prepares value={register}><Pending value={pending}>{children}</Pending></Prepares>
+      {prepError && (
+        <p role="alert" className="mt-3 flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
+          <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{prepError}</span>
+        </p>
+      )}
       {invalid.length > 0 && (
         <div role="alert" className="mt-3 flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
           <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />

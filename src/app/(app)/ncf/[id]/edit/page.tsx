@@ -14,6 +14,7 @@ import { LIMITS } from "@/platform/files";
 import { GOODS_STATUS } from "@/modules/ncf/labels";
 import { getNcf, missingParts, mrregLines, type DraftPart, mrregPos, problemCategories } from "@/modules/ncf";
 import { AppError, fmtDate } from "@/platform/util";
+import { directUploads } from "@/platform/files";
 import {
   addEvidenceAction,
   addItemAction,
@@ -193,7 +194,7 @@ export default async function EditNcf({ params, searchParams }: { params: Promis
           <input type="hidden" name="id" value={d.id} />
           <div>
             <div className="label">Add evidence</div>
-            <EvidencePicker />
+            <EvidencePicker direct={directUploads()} />
           </div>
           <div>
             <label htmlFor="note" className="label">Catatan bukti</label>

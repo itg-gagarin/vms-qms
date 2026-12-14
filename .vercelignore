@@ -1,0 +1,7 @@
+# Never upload local secrets, local evidence files, SAP exports or test screenshots with a deploy.
+.env*
+!.env.example
+storage/
+tests/screens/
+*.xlsx
+.next/

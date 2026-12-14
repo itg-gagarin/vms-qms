@@ -1,3 +1,4 @@
+import { attachDatabasePool } from "@vercel/functions";
 import { Pool, types, type PoolClient, type QueryResultRow } from "pg";
 
 // bigint ids stay far below 2^53, so read them as numbers. numeric as number.
@@ -23,6 +24,8 @@ function makePool() {
     connectionTimeoutMillis: 15_000,
   });
   p.on("error", (e) => console.error("[db] idle connection closed:", e.message));
+  // On Vercel, close idle connections before the function is suspended, so none are left half-open at Neon.
+  if (process.env.VERCEL) attachDatabasePool(p);
   return p;
 }
 

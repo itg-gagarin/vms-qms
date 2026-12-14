@@ -12,10 +12,14 @@ record the change here with its date.
 | Nov 2026 | **Closing takes no verification note.** `ncf.closure_note` stays only for rows closed before migration 008. | `workflow.close`, migration 008 |
 | Nov 2026 | **The supplier's reply is kept as received.** The system does not re-type or interpret the CAPA in it. | `capa_response`, Supplier Outbox |
 | Nov 2026 | **NCF numbers start at 1** each period; numbers already used are skipped. Format and reset period are set in Master Settings. | `modules/ncf/numbering.ts` |
-| Nov 2026 | **Indonesian national holidays and cuti bersama 2026–2027** are loaded as calendar defaults (SKB 3 Menteri); Super Admin can change them. | migration 012, Master Settings → Working calendar |
+| Nov 2026 | **Indonesian national holidays and cuti bersama 2026–2027** are loaded as calendar defaults (SKB 3 Menteri); Super Admin can change them. | migration 012, Master Settings → Calendar |
 | Nov 2026 | **SAP Goods Receipt lists open receipts only** (no NCF yet, not cancelled in SAP). | migration 011 |
 | 26 Nov 2026 | **UI in shadcn/ui style with the INTEC colours**, replacing the INTEC component styles (green stays the advancing action; saving is near-black instead of indigo; Geist fonts). | `components.json`, `src/app/globals.css`, `src/components/ui` |
 | 26 Nov 2026 | **Database on Neon (Singapore)**, with the app moved to Railway's Singapore region alongside it; a fresh database with the demo data, not a copy of the old one. | [HANDOVER.md](HANDOVER.md) |
+| 26 Nov 2026 | **SAP receipts arrive through n8n**: n8n runs the MRReg + PO query in SAP B1 and posts the rows to a write-only endpoint with an Import key; `/api/v1` stays read-only. The feed's copy of the query drops the status and open-PO filters so cancellations and quickly-closed receipts are not lost. | `integrations/n8n/README.md` |
+| 27 Nov 2026 | **Live goes clean with real SAP data**: a fresh production database (accounts, Integra Group unit, settings; no demo NCFs or receipts), receipts pulled from the n8n webhook every 30 minutes Mon–Sat 06:00–21:00 WIB plus Sync now. | `integrations/n8n/README.md` |
+| 27 Nov 2026 | **A staging environment for QA**: same app, own database (`qms_staging`), volume, secrets and URL, real SAP receipts via Sync now only; releases go to staging before production. Demo databases and the first Railway Postgres removed. | [HANDOVER.md](HANDOVER.md) |
+| 14 Dec 2026 | **Hosting moves from Railway to Vercel (Hobby, Singapore)**, side by side until Railway is switched off; files in private Vercel Blob; SAP pull triggered by n8n every 30 min (Hobby cron is daily); the Vercel address for now. | [HANDOVER.md](HANDOVER.md) |
 | Nov 2026 | **The VMS is a separate platform.** It reads QMS data through the read-only API; the QMS is built to take more quality modules. | `src/app/api/v1`, [ARCHITECTURE.md](ARCHITECTURE.md) |
 
 ## Design choices

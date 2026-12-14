@@ -18,6 +18,8 @@ import { STATUS_LABEL } from "@/modules/ncf/labels";
 import { auditTrail, getNcf, type NcfDetail } from "@/modules/ncf";
 import { nowWibLocal } from "@/modules/ncf/purchasing";
 import { AppError, fmtDate, fmtDateTime } from "@/platform/util";
+import { ReplyFiles } from "@/components/ncf/reply-files";
+import { directUploads } from "@/platform/files";
 import { closeAction, decideAction, markReturnedAction, markSentAction } from "../actions";
 
 const MESSAGES: Record<string, string> = {
@@ -315,7 +317,7 @@ function ReturnPanel({ d, runningDays }: { d: NcfDetail; runningDays: number | n
           </div>
           <div>
             <label htmlFor="files" className="label">Supplier&apos;s reply</label>
-            <input id="files" name="files" type="file" multiple required className="input h-auto py-1.5" accept=".pdf,.eml,.msg,.txt,.docx,.xlsx,image/*" />
+            <ReplyFiles direct={directUploads()} />
           </div>
         </div>
         <div>

@@ -8,7 +8,9 @@
 | `DATABASE_URL_UNPOOLED` | on Neon | The direct endpoint; `scripts/migrate.ts` uses it so schema changes bypass the pooler |
 | `SESSION_SECRET` | yes | Signs login cookies; 32+ characters (`openssl rand -base64 48`). Changing it signs everyone out |
 | `APP_URL` | yes | Public base URL, printed in the QR codes. Changing it breaks QRs already printed |
-| `STORAGE_DIR` | yes | Evidence and reply files. The Docker image uses `/data/storage`; mount a persistent volume at `/data` |
+| `BLOB_READ_WRITE_TOKEN` | on Vercel | Set by Vercel when a Blob store is connected: files go to private Vercel Blob, browsers upload directly |
+| `CRON_SECRET` | on Vercel | Vercel Cron sends it as `Authorization: Bearer`; `/api/jobs/*` accept it or `JOB_SECRET` |
+| `STORAGE_DIR` | without Blob | Evidence and reply files. The Docker image uses `/data/storage`; mount a persistent volume at `/data` |
 | `JOB_SECRET` | for reminders | Header `x-job-secret` for `POST /api/jobs/reminders`; empty disables the endpoint |
 | `DEFAULT_BU_CODE` | for imports | Business Unit that SAP receipts go to when no branch is mapped; the seed creates it (`INTEGRA` live) |
 | `DEFAULT_BU_NAME` | with the above | Its name for the seed (`Integra Group` live) |
@@ -47,47 +49,60 @@ The e2e script needs the app running on port 3000 against a freshly migrated and
 
 ## Environments and releases
 
-| | Production | Staging (QA playground) |
+The platform runs on **Vercel** (team `gagarin`, project `integra-qms`, Hobby plan), in Singapore (`sin1`), with the
+databases on Neon (Singapore). Railway (US/Singapore container) still runs side by side as a fallback until it is
+switched off; both use the same Neon databases.
+
+| | Production | Staging (QA) |
 | --- | --- | --- |
-| URL | https://web-production-b4994f55.up.railway.app | https://web-staging-18660ff3.up.railway.app |
-| Railway environment | `production` | `staging` (same service `web`, own variables) |
-| Database (Neon `integra-qms`, Singapore) | `qms_prod` | `qms_staging` |
-| Evidence volume | `web-volume` | `web-volume-rJwD` |
-| Marked as | nothing | `APP_ENV=staging`: amber banner on every page, amber logo with STAGING · QA, `[STAGING]` in the tab title, "STAGING · TIDAK BERLAKU" watermark on printed forms |
-| SAP receipts | pulled every 30 min, Mon–Sat 06:00–21:00 WIB, plus Sync now | Sync now only (`SAP_FEED_SCHEDULE=off`), to spare HANA |
+| URL | https://integra-qms.vercel.app | https://integra-qms-staging.vercel.app (alias of the latest staging preview) |
+| Vercel environment | Production | Preview |
+| Database (Neon `integra-qms`) | `qms_prod` | `qms_staging` |
+| Files (Vercel Blob, private, sin1) | store `integra-qms-files` | store `integra-qms-staging-files` |
+| Marked as | nothing | `APP_ENV=staging`: amber banner, amber logo, `[STAGING]` tab title, print watermark |
+| SAP receipts | n8n triggers `/api/jobs/sap-pull` every 30 min; Vercel Cron once a day (06:00 WIB) as backup; Sync now | Sync now only |
+| Reminders | Vercel Cron, daily 08:00 WIB | none |
 | Logins | demo accounts until the real people are added | demo accounts (`@demo.local`, same password) |
 
-Both run in Singapore (Railway `asia-southeast1-eqsg3a`, Neon `aws-ap-southeast-1`). Staging has its own
-`SESSION_SECRET` and `JOB_SECRET`; nothing done there reaches production. NCFs, numbers and evidence made by QA stay in
-staging.
+Each environment has its own `SESSION_SECRET`, `JOB_SECRET` and `CRON_SECRET` (Vercel → integra-qms → Settings →
+Environment Variables). Staging previews are behind Vercel Authentication (Deployment Protection) unless that is
+turned off for previews in the project settings.
 
-**Release flow:** every change goes to staging first, QA checks it there, then the same commit goes to production.
+**Release flow:** staging first, QA checks it, then the same commit to production. Always name the target: on a
+project without a Git connection a plain `vercel deploy` goes to **production**.
 
 ```bash
-railway up --service web --environment staging --detach
+vercel deploy --target=preview --yes
 ```
 
 ```bash
-railway up --service web --environment production --detach
+vercel alias set <preview-url> integra-qms-staging.vercel.app
 ```
 
-Deploy one at a time per environment: a second deploy stops the first, including a start-up that is still running.
-At start-up the container runs `scripts/migrate.ts` (new migration files only) and `scripts/seed.ts` (nothing once
-data exists), then `next start`; a migration therefore reaches staging's database first. Each image writes its own
-`.deployment-id`, so open tabs reload after a deploy. Changing a service's region or variables without "skip deploys"
-also redeploys.
+```bash
+vercel deploy --prod --yes
+```
 
-**Reset staging** to a clean copy: create a new database on Neon (e.g. `qms_staging2`), point staging's
-`DATABASE_URL`/`DATABASE_URL_UNPOOLED` at it and deploy; drop the old one afterwards.
+The build (`npm run vercel-build`) runs `scripts/migrate.ts` and `scripts/seed.ts` against that environment's
+database, then `next build`; a migration therefore reaches staging's database first. Files are uploaded from the
+browser straight to the private Blob store (`/api/files/upload` grants it); the server checks each reference.
 
-**Leftover files:** `PRUNE_ORPHAN_FILES=delete` on one deploy removes evidence files that no database row points to
-(`scripts/prune-files.ts`; run it without `--delete` for a dry run). Remove the variable afterwards.
+**SAP trigger in n8n** (Hobby runs Vercel Cron only once a day): a Schedule node every 30 minutes, Monday to Saturday
+06:00–21:00 WIB, then an HTTP Request node: `POST https://integra-qms.vercel.app/api/jobs/sap-pull` with header
+`x-job-secret: <production JOB_SECRET>`. The answer says what was new, changed or skipped. Until that is set, the
+Railway copy keeps pulling every 30 minutes while it runs.
 
-**Old setup (removed 27 Nov 2026):** the first Railway Postgres (US East) and the demo databases on Neon.
+**Reset staging** to a clean copy: create a new database on Neon (e.g. `qms_staging2`), point the Preview
+`DATABASE_URL`/`DATABASE_URL_UNPOOLED` at it and deploy a preview; drop the old one afterwards.
 
-For production, plan: Neon's paid plan for backups/point-in-time restore and a compute that does not suspend
-(the free plan suspends when idle, so the first request after a quiet period is slower), HTTPS on the company domain,
-object storage for evidence instead of a volume, and an SMTP worker for `notification_outbox`.
+**Railway (fallback, to be removed):** production https://web-production-b4994f55.up.railway.app and staging
+https://web-staging-18660ff3.up.railway.app, Docker image, files on volumes, in-app 30-minute SAP pull. Evidence
+uploaded there stays on Railway's volume and does not open on Vercel, so people should work on Vercel only.
+`PRUNE_ORPHAN_FILES=delete` and `scripts/prune-files.ts` apply to the disk store only.
+
+For production, plan: Vercel Pro (Hobby is meant for non-commercial use; Pro also gives 30-minute crons, a real
+staging environment and skew protection) and Neon's paid plan for backups/point-in-time restore, then a company
+domain for QR codes.
 
 ## Database changes
 
@@ -110,10 +125,10 @@ real supplier data: never commit `*.xlsx` and never use real rows as demo data.
 
 ## Daily reminders
 
-Schedule once a day (cron, Railway cron service or Windows Task Scheduler):
+Vercel Cron runs it once a day (08:00 WIB, `vercel.json`). Any other scheduler can call it too:
 
 ```bash
-curl -X POST -H "x-job-secret: $JOB_SECRET" https://<app>/api/jobs/reminders
+curl -X POST -H "x-job-secret: $JOB_SECRET" https://integra-qms.vercel.app/api/jobs/reminders
 ```
 
 It reminds Purchasing about NCFs whose supplier reply is overdue, following the window and maximum in Master

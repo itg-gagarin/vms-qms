@@ -7,7 +7,7 @@ import { enqueue } from "@/platform/outbox";
 import { requireRole } from "@/platform/access";
 import { workingDaysBetween } from "@/platform/calendar";
 import { one, pool, q, tx } from "@/platform/db";
-import { LIMITS, saveFile } from "@/platform/files";
+import { LIMITS, saveFile, type IncomingFile } from "@/platform/files";
 import type { NcfStatus } from "./labels";
 import { AppError, appUrl, wib } from "@/platform/util";
 
@@ -27,12 +27,12 @@ function checkReceived(received: Date, sentAt: Date, now: Date) {
   if (received.getTime() > now.getTime() + 60_000) throw new AppError("Received at cannot be in the future.");
 }
 
-export type ReturnInput = { receivedAt: Date; files: File[]; note: string };
+export type ReturnInput = { receivedAt: Date; files: IncomingFile[]; note: string };
 
 /** The supplier's reply came back by email. Stops the response clock at `receivedAt` and keeps the reply files. */
 export async function markReturned(actor: Actor, ncfId: number, input: ReturnInput, now = new Date()) {
   requireRole(actor, [...PURCHASING]);
-  const files = input.files.filter((f) => f.size > 0);
+  const files = input.files.filter((f) => !(f instanceof File) || f.size > 0);
   if (files.length === 0) throw new AppError("Attach the supplier's reply (the email saved as PDF or .eml, or the filled-in form).");
   if (files.length > LIMITS.filesPerCapa) throw new AppError(`At most ${LIMITS.filesPerCapa} files.`);
   return tx(async (c) => {

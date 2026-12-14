@@ -14,9 +14,12 @@
     "db:reset": "tsx --env-file=.env.local scripts/reset.ts && npm run db:migrate && npm run db:seed",
     "test": "tsx --test --test-concurrency=1 tests/*.test.mts",
     "typecheck": "next typegen && tsc --noEmit",
-    "import:mrreg": "tsx --env-file=.env.local scripts/import-mrreg.ts"
+    "import:mrreg": "tsx --env-file=.env.local scripts/import-mrreg.ts",
+    "vercel-build": "tsx scripts/migrate.ts && tsx scripts/seed.ts && next build"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
+    "@vercel/functions": "^4.0.0",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

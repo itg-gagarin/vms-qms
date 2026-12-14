@@ -21,7 +21,8 @@ async function tick() {
 }
 
 // Off in tests and when the feed is not configured; SAP_FEED_SCHEDULE=off turns the schedule off on a server.
-if (!globalThis.__vmsJobs && process.env.NODE_ENV === "production" && process.env.SAP_FEED_SCHEDULE !== "off") {
+// On Vercel there is no long-running server: /api/jobs/* is started by Vercel Cron and n8n instead.
+if (!globalThis.__vmsJobs && process.env.NODE_ENV === "production" && process.env.SAP_FEED_SCHEDULE !== "off" && !process.env.VERCEL) {
   globalThis.__vmsJobs = setInterval(() => void tick(), 60_000);
   globalThis.__vmsJobs.unref();
 }

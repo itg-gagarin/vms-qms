@@ -50,8 +50,7 @@ The e2e script needs the app running on port 3000 against a freshly migrated and
 ## Environments and releases
 
 The platform runs on **Vercel** (team `gagarin`, project `integra-qms`, Hobby plan), in Singapore (`sin1`), with the
-databases on Neon (Singapore). Railway (US/Singapore container) still runs side by side as a fallback until it is
-switched off; both use the same Neon databases.
+databases on Neon (Singapore). Railway, the previous host, is stopped (all deployments removed, 12 Dec 2026).
 
 | | Production | Staging (QA) |
 | --- | --- | --- |
@@ -89,16 +88,15 @@ browser straight to the private Blob store (`/api/files/upload` grants it); the 
 
 **SAP trigger in n8n** (Hobby runs Vercel Cron only once a day): a Schedule node every 30 minutes, Monday to Saturday
 06:00–21:00 WIB, then an HTTP Request node: `POST https://integra-qms.vercel.app/api/jobs/sap-pull` with header
-`x-job-secret: <production JOB_SECRET>`. The answer says what was new, changed or skipped. Until that is set, the
-Railway copy keeps pulling every 30 minutes while it runs.
+`x-job-secret: <production JOB_SECRET>`. The answer says what was new, changed or skipped. Until that is set,
+production pulls SAP once a day (Vercel Cron, 06:00 WIB) and on Sync now.
 
 **Reset staging** to a clean copy: create a new database on Neon (e.g. `qms_staging2`), point the Preview
 `DATABASE_URL`/`DATABASE_URL_UNPOOLED` at it and deploy a preview; drop the old one afterwards.
 
-**Railway (fallback, to be removed):** production https://web-production-b4994f55.up.railway.app and staging
-https://web-staging-18660ff3.up.railway.app, Docker image, files on volumes, in-app 30-minute SAP pull. Evidence
-uploaded there stays on Railway's volume and does not open on Vercel, so people should work on Vercel only.
-`PRUNE_ORPHAN_FILES=delete` and `scripts/prune-files.ts` apply to the disk store only.
+**Railway (stopped):** the project `287a2df9…` still holds the `web` service config, its two file volumes and
+variables, so it can be redeployed as a fallback; delete the project when no longer needed. The Docker image,
+`PRUNE_ORPHAN_FILES` and `scripts/prune-files.ts` apply to that disk-based setup only.
 
 For production, plan: Vercel Pro (Hobby is meant for non-commercial use; Pro also gives 30-minute crons, a real
 staging environment and skew protection) and Neon's paid plan for backups/point-in-time restore, then a company

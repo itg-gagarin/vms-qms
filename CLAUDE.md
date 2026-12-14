@@ -69,7 +69,7 @@ about. `scripts/reset.ts` drops the `public` schema.
 - Forms go through `ActionForm`, which checks fields itself (`noValidate`): no browser validation bubbles.
 - `deploymentId` comes from `.deployment-id`, written by the Docker build, so open tabs reload after a deploy instead
   of failing with "Failed to find Server Action".
-- Hosting is Vercel (project `integra-qms`, Singapore); Railway is a fallback being retired. Name the target on every
+- Hosting is Vercel (project `integra-qms`, Singapore); Railway is stopped. Name the target on every
   deploy (`vercel deploy --target=preview`, then `--prod`): a plain `vercel deploy` goes to production. Files go to
   private Vercel Blob through browser uploads (`/api/files/upload`, `src/platform/files.ts`); no local disk on Vercel.
 - Releases go to the `staging` environment first; QA checks there before the same commit goes to `production`

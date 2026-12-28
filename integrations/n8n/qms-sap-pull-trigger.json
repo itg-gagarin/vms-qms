@@ -1,0 +1,72 @@
+{
+  "name": "QMS · SAP pull every 30 minutes",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */30 6-21 * * 1-6"
+            }
+          ]
+        }
+      },
+      "id": "8bd2ad98-a1a8-5007-b02e-b232c648a815",
+      "name": "Every 30 min, Mon-Sat 06:00-21:00 WIB",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://integra-qms.vercel.app/api/jobs/sap-pull",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "886d8c55-48f1-5ab5-af1f-dec030e7c62c",
+      "name": "Pull SAP into QMS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "QMS job secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 30000
+    }
+  ],
+  "connections": {
+    "Every 30 min, Mon-Sat 06:00-21:00 WIB": {
+      "main": [
+        [
+          {
+            "node": "Pull SAP into QMS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta"
+  },
+  "pinData": {}
+}

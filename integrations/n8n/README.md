@@ -10,6 +10,18 @@ Pull (in use):  QMS ──GET, X-API-KEY──▶ n8n webhook ──▶ SAP B1 q
 Push (ready):   n8n ──POST, Import key──▶ /api/import/sap/mrreg
 ```
 
+## The 30-minute trigger (Vercel Hobby runs its own scheduler only once a day)
+
+Import `integrations/n8n/qms-sap-pull-trigger.json` in n8n (Workflows → Import from file). It has two nodes: a
+Schedule (every 30 minutes, Monday to Saturday, 06:00–21:00, time zone Asia/Jakarta) and an HTTP Request
+`POST https://integra-qms.vercel.app/api/jobs/sap-pull`. Then:
+
+1. Credentials → New → **Header Auth**, name `QMS job secret`, Name `x-job-secret`, Value = `JOB_SECRET` of the
+   Production environment (Vercel → integra-qms → Settings → Environment Variables).
+2. Open **Pull SAP into QMS**, select that credential, save, and switch the workflow **Active**.
+3. Check: Master Settings → Data feeds shows a "Schedule" pull every 30 minutes. A run answers with what was new,
+   changed or skipped; `403` means the secret does not match.
+
 ## Pull: the platform calls the n8n webhook (current setup)
 
 n8n exposes the query as a webhook that answers `GET` with the rows (a JSON array, the query's column names) and

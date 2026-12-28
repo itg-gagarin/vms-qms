@@ -39,6 +39,30 @@ async function sentNcf(sentAt: string) {
 
 const reply = () => new File([Buffer.from("Dear Integra, root cause: ink ran out on the night shift.")], "reply.eml", { type: "message/rfc822" });
 
+describe("Purchasing records when the supplier received the NCF (stage 4)", () => {
+  test("only Purchasing, only while waiting for the reply, never before sending or in the future; corrections are audited", async () => {
+    const id = await sentNcf("2026-11-05 09:00");
+    await assert.rejects(pur.recordSupplierReceipt(users.qc, id, at("2026-11-05 11:00")), /role/);
+    await assert.rejects(pur.recordSupplierReceipt(users.pur, id, at("2026-11-05 08:00")), /before it was sent/);
+    await assert.rejects(pur.recordSupplierReceipt(users.pur, id, new Date(Date.now() + 3_600_000)), /future/);
+
+    await pur.recordSupplierReceipt(users.pur, id, at("2026-11-05 11:00"), at("2026-11-05 11:30"));
+    await pur.recordSupplierReceipt(users.pch, id, at("2026-11-05 10:30"), at("2026-11-05 12:00"));
+    const d = await ncf.getNcf(users.pur, id);
+    assert.deepEqual(d.request!.supplier_received_at, at("2026-11-05 10:30"));
+    assert.equal(d.request!.receipt_recorded_by_name, users.pch.name);
+    assert.equal(d.request!.response_working_days, null, "the clock does not stop at receipt");
+    const log = await q<{ old_value: string | null; new_value: string }>(pool,
+      "select old_value, new_value from audit_log where entity = 'ncf' and entity_id = $1 and action = 'SUPPLIER_RECEIVED' order by id", [id]);
+    assert.deepEqual(log.map((l) => [l.old_value, l.new_value]),
+      [[null, at("2026-11-05 11:00").toISOString()], [at("2026-11-05 11:00").toISOString(), at("2026-11-05 10:30").toISOString()]]);
+
+    await pur.markReturned(users.pur, id, { receivedAt: at("2026-11-10 14:00"), files: [reply()], note: "" }, at("2026-11-10 15:00"));
+    assert.equal((await ncf.getNcf(users.pur, id)).request!.response_working_days, 3, "still counted from sending (stage 3 to 5)");
+    await assert.rejects(pur.recordSupplierReceipt(users.pur, id, at("2026-11-06 09:00")), /waits for the supplier/);
+  });
+});
+
 describe("Purchasing records the supplier's emailed reply (Returned)", () => {
   let id = 0;
 

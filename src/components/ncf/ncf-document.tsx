@@ -192,6 +192,7 @@ export function NcfPart2({ d, fileHref }: { d: NcfDetail; fileHref: (fileId: num
     ["Dikirim Integra ke supplier", d.request?.sent_at, d.request?.sent_by_name],
     // Older records sent by link also kept when the supplier first opened it.
     ...(d.request?.first_opened_at ? [["Dibuka supplier (link)", d.request.first_opened_at, d.supplier_name] as [string, Date, string]] : []),
+    ["Diterima supplier", d.request?.supplier_received_at, d.request?.receipt_recorded_by_name],
     ["Direspons supplier", d.request?.responded_at, d.capa?.received_via === "PURCHASING" ? d.capa.recorded_by_name : d.capa?.responder_name],
     ["Closed", d.closed_at, d.closed_by_name],
   ];

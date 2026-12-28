@@ -201,8 +201,10 @@ export async function PrintForm({ d, meta, pages }: { d: NcfDetail; meta: PrintM
                     ["1. NCF dibuat", d.created_at, d.created_by_name],
                     ["2. Disetujui", d.approved_at, d.approvals.at(-1)?.signer_name],
                     ["3. Dikirim Integra ke supplier", d.request?.sent_at, d.request?.sent_by_name],
-                    // Not recorded by the system yet: Purchasing sends by email and nothing confirms receipt.
-                    ["4. Diterima supplier", d.request?.first_opened_at, d.supplier_name],
+                    // Recorded by Purchasing from the supplier's confirmation; older link-sent NCFs kept when the link was first opened.
+                    d.request?.supplier_received_at
+                      ? ["4. Diterima supplier", d.request.supplier_received_at, d.request.receipt_recorded_by_name]
+                      : ["4. Diterima supplier", d.request?.first_opened_at, d.supplier_name],
                     ["5. Direspons supplier", d.request?.responded_at, d.capa?.received_via === "PURCHASING" ? d.capa.recorded_by_name : d.capa?.responder_name],
                     ["6. Closed", d.closed_at, d.closed_by_name],
                   ] as [string, Date | null | undefined, string | null | undefined][]

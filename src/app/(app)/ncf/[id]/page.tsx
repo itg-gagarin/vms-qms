@@ -20,7 +20,7 @@ import { nowWibLocal } from "@/modules/ncf/purchasing";
 import { AppError, fmtDate, fmtDateTime } from "@/platform/util";
 import { ReplyFiles } from "@/components/ncf/reply-files";
 import { directUploads } from "@/platform/files";
-import { closeAction, decideAction, markReturnedAction, markSentAction } from "../actions";
+import { closeAction, decideAction, markReturnedAction, markSentAction, recordReceiptAction } from "../actions";
 
 const MESSAGES: Record<string, string> = {
   "approved-step": "Approved and signed. The next approver is notified. Nothing else waits for your signature.",
@@ -30,6 +30,7 @@ const MESSAGES: Record<string, string> = {
   closed: "NCF closed.",
   sent: "Marked as sent. The supplier's response clock is running.",
   "returned-reply": "Supplier's reply recorded and the clock stopped. Verify it and close the NCF.",
+  "receipt-recorded": "Supplier's receipt recorded now. It prints as stage 4, Diterima supplier.",
 };
 
 type Role = "qc" | "approver" | "purchasing" | null;
@@ -302,8 +303,26 @@ function SendPanel({ d }: { d: NcfDetail }) {
 }
 
 function ReturnPanel({ d, runningDays }: { d: NcfDetail; runningDays: number | null }) {
+  const received = d.request?.supplier_received_at;
   return (
     <Section title="Supplier reply" aside={<>Sent <span className="font-mono">{fmtDateTime(d.request?.sent_at)}</span> · {runningDays} wd so far</>}>
+      {/* Stage 4 on the form. One click when the supplier confirms they got the form; the clock does not change. */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-4">
+        {received ? (
+          <p className="text-foreground/80">
+            Supplier confirmed receipt <span className="font-mono">{fmtDateTime(received)}</span>
+            {d.request?.receipt_recorded_by_name && <> · {d.request.receipt_recorded_by_name}</>}
+          </p>
+        ) : (
+          <>
+            <p className="text-foreground/80">Has the supplier confirmed they received the form?</p>
+            <ActionForm action={recordReceiptAction}>
+              <input type="hidden" name="id" value={d.id} />
+              <Submit className="btn">Supplier confirmed receipt</Submit>
+            </ActionForm>
+          </>
+        )}
+      </div>
       <ActionForm action={markReturnedAction} className="flex flex-col gap-3">
         <input type="hidden" name="id" value={d.id} />
         <p className="text-foreground/80">

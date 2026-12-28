@@ -1,10 +1,14 @@
-// Evidence and supplier-reply files. Two stores, chosen by the server's settings:
+// Evidence and supplier-reply files. Three stores, chosen by the server's settings:
 // - Vercel Blob (BLOB_READ_WRITE_TOKEN set): private blobs. Browsers upload straight to it (Vercel functions refuse
 //   request bodies over 4.5 MB), then the form sends a reference (BlobRef) that is checked here against the stored blob.
+// - S3-compatible object storage (S3_ENDPOINT set, e.g. RustFS or MinIO on the office network) for on-prem servers:
+//   files come through the server and are kept in one private bucket.
 // - Disk (STORAGE_DIR, default ./storage) for development, tests and container hosts: files come through the server.
-// A file_object row records where the bytes are: a disk key "ab/<sha256>" or "blob:<pathname>".
+// A file_object row records where the bytes are: a disk key "ab/<sha256>", "s3:files/ab/<sha256>" or "blob:<pathname>".
+// Reading follows the row's key, whatever store new files go to, so files saved under an earlier setting still open.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { get, head, put } from "@vercel/blob";
 import type { Db } from "./db";
 import { one } from "./db";
@@ -19,6 +23,32 @@ export const directUploads = () => !!process.env.BLOB_READ_WRITE_TOKEN;
 /** Browser uploads must land under this prefix, one folder per purpose. */
 export const UPLOAD_PREFIX = "uploads/";
 const BLOB = "blob:";
+const S3 = "s3:";
+
+/** S3 settings, or null when new files do not go to S3. Vercel Blob wins when both are set. */
+export function s3Config() {
+  const endpoint = process.env.S3_ENDPOINT?.trim();
+  if (!endpoint || directUploads()) return null;
+  const bucket = process.env.S3_BUCKET?.trim();
+  const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
+  if (!bucket || !accessKeyId || !secretAccessKey) {
+    throw new AppError("File storage is not fully set up: S3_ENDPOINT needs S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY.", 500);
+  }
+  return { endpoint, bucket, accessKeyId, secretAccessKey, region: process.env.S3_REGION?.trim() || "us-east-1" };
+}
+
+let s3Client: { key: string; client: S3Client } | undefined;
+function s3() {
+  const c = s3Config();
+  if (!c) throw new AppError("This file is kept in S3 storage, which this server is not set up for.", 500);
+  const key = `${c.endpoint}|${c.accessKeyId}|${c.region}`;
+  if (s3Client?.key !== key) {
+    // Path-style addressing (endpoint/bucket/key): RustFS and MinIO on a plain IP address have no per-bucket host names.
+    s3Client = { key, client: new S3Client({ endpoint: c.endpoint, region: c.region, forcePathStyle: true, credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey } }) };
+  }
+  return { client: s3Client.client, bucket: c.bucket };
+}
 
 export const LIMITS = {
   filesPerNcf: 10,
@@ -101,6 +131,12 @@ export async function saveFile(db: Db, file: IncomingFile): Promise<{ id: number
   if (directUploads()) {
     const blob = await put(`files/${key}`, buf, { access: "private", contentType: file.type, addRandomSuffix: false, allowOverwrite: true });
     key = BLOB + blob.pathname;
+  } else if (s3Config()) {
+    const { client, bucket } = s3();
+    const objectKey = `files/${hash.slice(0, 2)}/${hash}`;
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key: objectKey, Body: buf, ContentType: file.type, ContentLength: buf.length }))
+      .catch((e: Error) => { throw new AppError(`File storage did not accept ${file.name} (${e.name}); try again or ask IT to check the storage server.`, 502); });
+    key = S3 + objectKey;
   } else {
     await mkdir(join(/*turbopackIgnore: true*/ storageDir(), hash.slice(0, 2)), { recursive: true });
     await writeFile(join(/*turbopackIgnore: true*/ storageDir(), key), buf);
@@ -124,6 +160,15 @@ export async function readStoredFile(db: Db, fileId: number) {
     const r = await get(f.storage_key.slice(BLOB.length), { access: "private" });
     if (!r || r.statusCode !== 200) throw new AppError("File not found.", 404);
     return { ...f, data: Buffer.from(await new Response(r.stream).arrayBuffer()) };
+  }
+  if (f.storage_key.startsWith(S3)) {
+    const { client, bucket } = s3();
+    const r = await client.send(new GetObjectCommand({ Bucket: bucket, Key: f.storage_key.slice(S3.length) })).catch((e: Error) => {
+      if (e.name === "NoSuchKey") throw new AppError("File not found.", 404);
+      throw new AppError(`File storage could not be reached (${e.name}).`, 502);
+    });
+    if (!r.Body) throw new AppError("File not found.", 404);
+    return { ...f, data: Buffer.from(await r.Body.transformToByteArray()) };
   }
   const data = await readFile(join(/*turbopackIgnore: true*/ storageDir(), f.storage_key));
   return { ...f, data };

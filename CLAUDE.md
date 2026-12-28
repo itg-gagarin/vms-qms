@@ -72,6 +72,9 @@ about. `scripts/reset.ts` drops the `public` schema.
 - Hosting is Vercel (project `integra-qms`, Singapore); Railway is stopped. Name the target on every
   deploy (`vercel deploy --target=preview`, then `--prod`): a plain `vercel deploy` goes to production. Files go to
   private Vercel Blob through browser uploads (`/api/files/upload`, `src/platform/files.ts`); no local disk on Vercel.
+  On-prem, `S3_ENDPOINT` puts files in an S3-compatible bucket (RustFS on the office network) instead of `STORAGE_DIR`.
+  Each `file_object.storage_key` says where its bytes are (`ab/<hash>`, `s3:…`, `blob:…`); never rewrite `sha256`
+  when moving files: signed NCF snapshots include the evidence hashes.
 - Releases go to the `staging` environment first; QA checks there before the same commit goes to `production`
   (docs/HANDOVER.md, "Environments and releases"). Never point staging at `qms_prod`; staging carries
   `APP_ENV=staging` (banner, amber logo, tab title, print watermark: `src/platform/environment.ts`), production never does.

@@ -54,7 +54,15 @@ export const currentUser = cache(async (): Promise<Actor | null> => {
   }
 });
 
+/** The signed-in user. A temporary password (set by an administrator) must be replaced first: every page and action waits. */
 export async function requireUser(): Promise<Actor> {
+  const u = await requireSignedIn();
+  if (u.mustChangePassword) redirect("/account/password");
+  return u;
+}
+
+/** The signed-in user, even with a temporary password. Only the change-password page uses this. */
+export async function requireSignedIn(): Promise<Actor> {
   const u = await currentUser();
   if (!u) redirect("/login");
   return u;

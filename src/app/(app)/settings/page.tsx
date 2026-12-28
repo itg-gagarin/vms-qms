@@ -95,7 +95,7 @@ async function Accounts({ user, term }: { user: Actor; term: string }) {
                   </select>
                 </Field>
                 <Field id="nu-email" label="Email (sign-in)"><input id="nu-email" name="email" type="email" required className="input" autoComplete="off" /></Field>
-                <Field id="nu-pw" label="First password (8+ characters)"><input id="nu-pw" name="password" type="text" minLength={8} required className="input font-mono" autoComplete="off" /></Field>
+                <Field id="nu-pw" label="Temporary password (8+ characters, they change it at first sign-in)"><input id="nu-pw" name="password" type="text" minLength={8} required className="input font-mono" autoComplete="off" /></Field>
                 <div className="flex justify-end"><Submit className="btn btn-commit">Create account</Submit></div>
               </ModalForm>
             </Modal>

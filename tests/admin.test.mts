@@ -33,6 +33,27 @@ describe("Super Admin settings", () => {
     assert.deepEqual(nadia.roles, [{ role: "QC_INSPECTOR", bu_id: bu }]);
   });
 
+  test("an administrator's password is temporary: the person must choose their own, which is audited", async () => {
+    const nu = await adm.createUser(users.admin, { name: "Temp", position: "", email: "temp@demo.local", password: "fromadmin1" });
+    let temp = (await loadActor(pool, nu))!;
+    assert.equal(temp.mustChangePassword, true);
+    assert.equal(users.qc.mustChangePassword, false, "seeded demo accounts are not forced");
+    await assert.rejects(adm.changeOwnPassword(temp, "wrongpass1", "mychoice1", "mychoice1"), /current password/);
+    await assert.rejects(adm.changeOwnPassword(temp, "fromadmin1", "short", "short"), /8 characters/);
+    await assert.rejects(adm.changeOwnPassword(temp, "fromadmin1", "mychoice1", "mychoice2"), /do not match/);
+    await assert.rejects(adm.changeOwnPassword(temp, "fromadmin1", "fromadmin1", "fromadmin1"), /different/);
+    await adm.changeOwnPassword(temp, "fromadmin1", "mychoice1", "mychoice1");
+    temp = (await loadActor(pool, nu))!;
+    assert.equal(temp.mustChangePassword, false);
+    const bcrypt = (await import("bcryptjs")).default;
+    const h = (await one<{ password_hash: string }>(pool, "select password_hash from app_user where id = $1", [nu]))!.password_hash;
+    assert.ok(await bcrypt.compare("mychoice1", h));
+    assert.ok(await one(pool, "select 1 from audit_log where entity = 'app_user' and entity_id = $1 and action = 'PASSWORD_CHANGED' and actor_id = $1", [nu]));
+    // A reset by the administrator makes it temporary again
+    await adm.resetPassword(users.admin, nu, "fromadmin2");
+    assert.equal((await loadActor(pool, nu))!.mustChangePassword, true);
+  });
+
   test("guardrails: no self-deactivation, at least one Super Admin, chain approvers stay until replaced", async () => {
     await assert.rejects(adm.setActive(users.admin, users.admin.id, false), /your own/);
     const adminRole = (await one<{ id: number }>(pool, "select id from user_role where user_id = $1 and role = 'SUPER_ADMIN'", [users.admin.id]))!.id;

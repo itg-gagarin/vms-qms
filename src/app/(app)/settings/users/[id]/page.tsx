@@ -151,7 +151,7 @@ export default async function UserPage({ params, searchParams }: { params: Promi
           <Section title="Password">
             <ActionForm action={resetPasswordAction} resetOnOk className="flex flex-col gap-3">
               <input type="hidden" name="id" value={u.id} />
-              <Field id="ed-pw" label="New password (8+ characters)"><input id="ed-pw" name="password" type="text" minLength={8} required className="input font-mono" autoComplete="off" /></Field>
+              <Field id="ed-pw" label="Temporary password (8+ characters)" hint="The person must choose their own at the next sign-in."><input id="ed-pw" name="password" type="text" minLength={8} required className="input font-mono" autoComplete="off" /></Field>
               <div><Submit className="btn"><KeyRound size={15} aria-hidden="true" /> Set password</Submit></div>
             </ActionForm>
           </Section>

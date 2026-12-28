@@ -1,5 +1,8 @@
 // Accounts, roles, approval chain, categories, calendar and settings; plus demo suppliers, POs and receipts when the
 // first unit is the demo unit (a real server gets receipts from the SAP feed, integrations/n8n/README.md).
+// Demo accounts (<role>@demo.local) only for the demo unit. A real server (DEFAULT_BU_CODE set) gets one Super Admin,
+// SEED_ADMIN_EMAIL with the temporary password SEED_PASSWORD, changed at first sign-in; people and the approval
+// chain are then set up in Master Settings.
 // Receipt 260012841 reproduces paper NCF 423/X/2026 (Premier, two Tombu Spindle items). Numbers, codes, item groups,
 // SAP status and dates follow the SAP MRReg export (mrreg2026.xlsx): 9-digit MRReg and PO, VLP/VSM vendor codes.
 import bcrypt from "bcryptjs";
@@ -16,13 +19,27 @@ async function main() {
     await c.end();
     return;
   }
+  // The first unit: DEFAULT_BU_CODE / DEFAULT_BU_NAME on a real server (where the SAP feed puts receipts), else the demo unit.
+  const buCode = process.env.DEFAULT_BU_CODE || "BU-DEMO";
+  const demo = buCode === "BU-DEMO";
+  const adminEmail = (process.env.SEED_ADMIN_EMAIL ?? "").trim().toLowerCase();
+  if (!demo && (!adminEmail || !process.env.SEED_PASSWORD || process.env.SEED_PASSWORD.length < 8)) {
+    throw new Error("seed: a real server needs SEED_ADMIN_EMAIL and SEED_PASSWORD (8+ characters) for its first Super Admin.");
+  }
   const hash = await bcrypt.hash(PASSWORD, 10);
   await c.query("begin");
 
-  // The first unit: DEFAULT_BU_CODE / DEFAULT_BU_NAME on a real server (where the SAP feed puts receipts), else the demo unit.
-  const buCode = process.env.DEFAULT_BU_CODE || "BU-DEMO";
-  const buName = process.env.DEFAULT_BU_NAME || (buCode === "BU-DEMO" ? "Demo Business Unit" : buCode);
+  const buName = process.env.DEFAULT_BU_NAME || (demo ? "Demo Business Unit" : buCode);
   const bu = (await c.query("insert into business_unit(code,name) values ($1,$2) returning id", [buCode, buName])).rows[0].id;
+
+  let firstAdmin: number | undefined;
+  if (!demo) {
+    const id = firstAdmin = (await c.query(
+      "insert into app_user(name,position,email,password_hash,must_change_password) values ($1,null,$2,$3,true) returning id",
+      [process.env.SEED_ADMIN_NAME?.trim() || "Administrator", adminEmail, hash],
+    )).rows[0].id;
+    await c.query("insert into user_role(user_id,role,bu_id) values ($1,'SUPER_ADMIN',null)", [id]);
+  }
 
   const users: [string, string, string, string[]][] = [
     ["qc", "Julianto", "QC Incoming", ["QC_INSPECTOR"]],
@@ -35,7 +52,7 @@ async function main() {
     ["admin", "PMO Admin", "PMO", ["SUPER_ADMIN"]],
   ];
   const uid: Record<string, number> = {};
-  for (const [login, name, position, roles] of users) {
+  for (const [login, name, position, roles] of demo ? users : []) {
     const id = (await c.query(
       "insert into app_user(name,position,email,password_hash) values ($1,$2,$3,$4) returning id",
       [name, position, `${login}@demo.local`, hash],
@@ -53,7 +70,7 @@ async function main() {
     [2, "Material WHS Manager", "whs"],
     [3, "GM", "gm"],
   ];
-  for (const [step, title, login] of chain) {
+  for (const [step, title, login] of demo ? chain : []) {
     await c.query(
       "insert into approval_chain_step(bu_id,step_no,approver_title,approver_id) values ($1,$2,$3,$4)",
       [bu, step, title, uid[login]],
@@ -141,7 +158,7 @@ async function main() {
     c.query("insert into setting(key,value,changed_by,valid_from) values ($1,$2,$3,'2026-01-01')", [
       key,
       JSON.stringify(value),
-      uid.admin,
+      firstAdmin ?? uid.admin,
     ]);
   await setting("reminder_window_wd", 2);
   await setting("reminder_max", 3);
@@ -152,8 +169,10 @@ async function main() {
   await c.query("commit");
   await c.end();
   // Never print the password: deploy logs are read by more people than the accounts are meant for.
-  console.log(`seed: done. Logins: qc, qcm, whs, gm, pur, pch, audit, admin @demo.local; password ${
-    process.env.SEED_PASSWORD ? "from SEED_PASSWORD" : "demo1234 (default)"}`);
+  console.log(demo
+    ? `seed: done. Logins: qc, qcm, whs, gm, pur, pch, audit, admin @demo.local; password ${
+      process.env.SEED_PASSWORD ? "from SEED_PASSWORD" : "demo1234 (default)"}`
+    : `seed: done. Super Admin ${adminEmail}, temporary password from SEED_PASSWORD (changed at first sign-in)`);
 }
 
 main().catch((e) => {

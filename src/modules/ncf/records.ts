@@ -182,14 +182,17 @@ export async function loadDetails(db: Db, n: NcfRow) {
     sent_at: Date | null;
     sent_by_name: string | null;
     first_opened_at: Date | null;
+    supplier_received_at: Date | null;
+    receipt_recorded_by_name: string | null;
     responded_at: Date | null;
     response_working_days: number | null;
     closed_at: Date | null;
   }>(
     db,
-    `select r.id, r.ref_no, r.status, r.send_method, r.sent_at, u.name as sent_by_name, r.first_opened_at, r.responded_at,
-            r.response_working_days, r.closed_at
-     from supplier_request r left join app_user u on u.id = r.sent_by where r.ncf_id = $1`,
+    `select r.id, r.ref_no, r.status, r.send_method, r.sent_at, u.name as sent_by_name, r.first_opened_at,
+            r.supplier_received_at, ru.name as receipt_recorded_by_name, r.responded_at, r.response_working_days, r.closed_at
+     from supplier_request r left join app_user u on u.id = r.sent_by left join app_user ru on ru.id = r.receipt_recorded_by
+     where r.ncf_id = $1`,
     [n.id],
   );
   const capa = () => one<{

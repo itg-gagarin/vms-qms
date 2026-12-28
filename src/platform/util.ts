@@ -74,6 +74,13 @@ export function fmtDateTime(d: Date | string | null | undefined) {
   );
 }
 
+/** Time of day in WIB as on the paper form, e.g. "14.05". */
+export function fmtTime(d: Date | string | null | undefined) {
+  if (!d) return "";
+  const date = typeof d === "string" ? new Date(d) : d;
+  return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(date);
+}
+
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
 export function num(v: unknown): number {

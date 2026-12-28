@@ -53,7 +53,7 @@ export async function createUser(actor: Actor, f: { name: string; position: stri
     await checkPosition(c, f.position.trim() || null);
     if (await one(c, "select 1 from app_user where lower(email) = $1", [email])) throw new AppError("An account with this email exists.");
     const u = await one<{ id: number }>(
-      c, "insert into app_user(name, position, email, password_hash) values ($1,$2,$3,$4) returning id",
+      c, "insert into app_user(name, position, email, password_hash, must_change_password) values ($1,$2,$3,$4,true) returning id",
       [name, f.position.trim() || null, email, await bcrypt.hash(f.password, 10)],
     );
     await log(c, actor, "app_user", u!.id, "CREATE", "email", null, email);
@@ -84,9 +84,25 @@ export async function resetPassword(actor: Actor, id: number, password: string) 
   admin(actor);
   checkPassword(password);
   return tx(async (c) => {
-    const r = await c.query("update app_user set password_hash = $2 where id = $1", [id, await bcrypt.hash(password, 10)]);
+    const r = await c.query("update app_user set password_hash = $2, must_change_password = true where id = $1", [id, await bcrypt.hash(password, 10)]);
     if (!r.rowCount) throw new AppError("Account not found.", 404);
     await log(c, actor, "app_user", id, "RESET_PASSWORD");
+  });
+}
+
+/**
+ * Anyone signed in changes their own password: the current one first (so a session left open is not enough), then a new
+ * one of 8+ characters that differs from it. Clears the temporary-password flag an administrator's reset sets.
+ */
+export async function changeOwnPassword(actor: Actor, current: string, next: string, confirm: string) {
+  checkPassword(next);
+  if (next !== confirm) throw new AppError("The new passwords do not match.");
+  if (next === current) throw new AppError("Choose a password different from the current one.");
+  return tx(async (c) => {
+    const u = await one<{ password_hash: string | null }>(c, "select password_hash from app_user where id = $1 and active for update", [actor.id]);
+    if (!u?.password_hash || !(await bcrypt.compare(current, u.password_hash))) throw new AppError("The current password is not correct.");
+    await c.query("update app_user set password_hash = $2, must_change_password = false where id = $1", [actor.id, await bcrypt.hash(next, 10)]);
+    await log(c, actor, "app_user", actor.id, "PASSWORD_CHANGED");
   });
 }
 

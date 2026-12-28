@@ -84,7 +84,7 @@ export const updateUserAction = async (_: ActionState, d: FormData) =>
   run("Saved.", (u) => adm.updateUser(u, Number(d.get("id")), { name: s(d, "name"), position: s(d, "position"), email: s(d, "email") }));
 
 export const resetPasswordAction = async (_: ActionState, d: FormData) =>
-  run("Password changed.", (u) => adm.resetPassword(u, Number(d.get("id")), s(d, "password")));
+  run("Temporary password set. They choose their own at the next sign-in.", (u) => adm.resetPassword(u, Number(d.get("id")), s(d, "password")));
 
 export const setActiveAction = async (_: ActionState, d: FormData) =>
   run(s(d, "active") === "1" ? "Account activated." : "Account deactivated. Its records and signatures stay.", (u) =>

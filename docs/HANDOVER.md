@@ -18,7 +18,8 @@
 | `SAP_FEED_URL`, `SAP_FEED_API_KEY` | for the SAP feed | The n8n webhook the platform pulls receipts from, and its X-API-KEY ([integrations/n8n/README.md](../integrations/n8n/README.md)) |
 | `SAP_FEED_BU_CODE` | optional | The unit SAP receipts belong to (SAP is Integra Group's ERP); default `DEFAULT_BU_CODE` |
 | `SAP_FEED_SCHEDULE` | optional | `off` stops the 30-minute pull (Sync now still works) |
-| `SEED_PASSWORD` | optional | Password for the demo users the seed creates (default `demo1234`). Set it on any shared server |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_NAME`, `SEED_PASSWORD` | first start of a real server | The seed's only account: a Super Admin with the temporary password `SEED_PASSWORD` (8+ characters), changed at first sign-in. No demo accounts outside the demo unit. Remove after the first sign-in |
+| `SEED_PASSWORD` | demo unit only | Password for the `<role>@demo.local` demo accounts (default `demo1234`) |
 | `DEMO_DATA` | test servers only | `1` loads demo NCFs once at start-up. Never on real data; remove after one deploy |
 | `TEST_DATABASE_URL` | tests only | Dropped and rebuilt by every `npm test` run. Never point it at a database you care about |
 

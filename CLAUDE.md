@@ -48,6 +48,9 @@ about. `scripts/reset.ts` drops the `public` schema.
 ## Rules
 
 - Submitting and approving is an electronic signature (password re-entry, versioned, hashed). Do not weaken it.
+- Accounts are made only by a Super Admin. A password an administrator sets is temporary (`must_change_password`):
+  `requireUser` sends the person to `/account/password` first, so new pages and actions use `requireUser`, never
+  `currentUser`, unless they are public. No demo accounts on real data: a real server's seed makes one Super Admin.
 - Role checks go through `hasRole`/`requireRole`/`roleScopes` in `src/platform/access.ts`, never `actor.roles` directly:
   Super Admin counts as every role there, in every module. Signatures are not roles: an approval step names one
   person, and only that person signs it, Super Admin included.

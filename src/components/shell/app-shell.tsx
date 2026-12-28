@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  BarChart3, Bell, Building2, ChevronDown, ChevronsUpDown, ClipboardCheck, Factory, FileText, FileWarning, House, LogOut, Menu,
+  BarChart3, Bell, Building2, ChevronDown, ChevronsUpDown, ClipboardCheck, Factory, FileText, FileWarning, House, KeyRound, LogOut, Menu,
   PanelLeftClose, PanelLeftOpen, PenLine, Plus, Search, Send, SlidersHorizontal, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -223,6 +223,9 @@ function Account({ user, compact, drawer }: { user: NavUser; compact: boolean; d
             {user.roles.map((r) => <Badge key={r} variant="secondary" className="rounded-md font-normal">{r}</Badge>)}
           </div>
           <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href="/account/password"><KeyRound aria-hidden="true" /> Change password</Link>
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => out.current?.requestSubmit()}>
             <LogOut aria-hidden="true" /> Sign out
           </DropdownMenuItem>

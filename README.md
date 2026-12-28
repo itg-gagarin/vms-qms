@@ -32,8 +32,8 @@ camera capture for evidence on phones; read-only API for the VMS (`/api/v1/ncfs`
 Master Settings, API keys).
 
 **Design:** shadcn/ui (new-york style, Radix primitives, `components.json`) themed with the INTEC colours: tokens in
-`src/app/globals.css` (primary = INTEC green #8DC63F with dark text, neutrals zinc, radius 10px), Geist fonts in
-`src/app/layout.tsx`, components in `src/components/ui`. One green button per screen for the action that advances the
+`src/app/globals.css` (primary = INTEC green #8DC63F with dark text, neutrals zinc, radius 10px), Plus Jakarta Sans (Helvetica
+fallback) with Geist Mono for codes in `src/app/layout.tsx`, components in `src/components/ui`. One green button per screen for the action that advances the
 NCF; near-black for saving inside a card; outline for the rest; badges only for states; Lucide icons; tables with a
 frozen header and 10/20/50 paging. The printed form keeps the paper layout.
 

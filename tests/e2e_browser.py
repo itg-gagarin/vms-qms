@@ -199,7 +199,9 @@ def main():
         expect(page.get_by_text("Salinan untuk supplier").first).to_be_visible()
         assert page.locator("[role=img] svg").count() == 2 + 4, "supplier copy keeps the document and signature QRs"
         assert page.locator("a[aria-label='QR verifikasi dokumen']").first.get_attribute("href") == doc_href
-        assert page.get_by_text("Hasil verifikasi").count() == 0, "no verification note on the form"
+        # Form Rev.01 has a "Hasil verifikasi" box, but closing takes no note (owner's decision): the box stays empty.
+        verif = page.get_by_text("Hasil verifikasi atas respons supplier").first.locator("xpath=following-sibling::div[1]")
+        assert verif.inner_text().strip() == "", "no verification note on the form"
         shot(page, "07b-supplier-copy")
         page.goto(ncf_url.replace("/ncf/", "/print/"))
         sig_hrefs = [a.get_attribute("href") for a in page.locator("a[aria-label^='QR tanda tangan']").all()]

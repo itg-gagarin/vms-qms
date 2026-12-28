@@ -1,5 +1,6 @@
-// Purchasing's side of the supplier exchange: the Supplier Outbox table, and recording that the supplier's reply came
-// back by email ("Returned"), which stops the response clock. The CAPA itself stays in the supplier's reply file:
+// Purchasing's side of the supplier exchange: the Supplier Outbox table, recording when the supplier confirmed they
+// received the NCF (stage 4 of the form), and recording that the supplier's reply came back by email ("Returned"),
+// which stops the response clock. The CAPA itself stays in the supplier's reply file:
 // the system keeps the file and the times, and does not re-type or interpret what the supplier wrote.
 import type { Actor } from "@/platform/access";
 import { audit } from "@/platform/audit";
@@ -25,6 +26,35 @@ function checkReceived(received: Date, sentAt: Date, now: Date) {
     throw new AppError("The reply cannot arrive before the form was sent.");
   }
   if (received.getTime() > now.getTime() + 60_000) throw new AppError("Received at cannot be in the future.");
+}
+
+/**
+ * The supplier confirmed they received the NCF (by email or phone): Purchasing records it, as stage 4 "Diterima
+ * supplier" on the form. The screen sends the time of the click. Optional, and it does not move the response clock.
+ * Each recording is in the audit log.
+ */
+export async function recordSupplierReceipt(actor: Actor, ncfId: number, receivedAt: Date, now = new Date()) {
+  requireRole(actor, [...PURCHASING]);
+  return tx(async (c) => {
+    const n = await one<{ status: NcfStatus }>(c, "select status from ncf where id = $1 for update", [ncfId]);
+    if (!n) throw new AppError("NCF not found.", 404);
+    if (n.status !== "SENT") throw new AppError("Receipt can be recorded only while the NCF waits for the supplier's reply.", 409);
+    const r = await one<{ id: number; sent_at: Date; supplier_received_at: Date | null }>(
+      c, "select id, sent_at, supplier_received_at from supplier_request where ncf_id = $1 for update", [ncfId],
+    );
+    if (receivedAt.getTime() < Math.floor(r!.sent_at.getTime() / 60_000) * 60_000) {
+      throw new AppError("The supplier cannot receive the form before it was sent.");
+    }
+    if (receivedAt.getTime() > now.getTime() + 60_000) throw new AppError("Received at cannot be in the future.");
+    await c.query(
+      "update supplier_request set supplier_received_at = $2, receipt_recorded_by = $3, receipt_recorded_at = $4 where id = $1",
+      [r!.id, receivedAt, actor.id, now],
+    );
+    await audit(c, {
+      entity: "ncf", entityId: ncfId, action: "SUPPLIER_RECEIVED", field: "supplier_received_at",
+      oldValue: r!.supplier_received_at?.toISOString() ?? null, newValue: receivedAt.toISOString(), actorType: "USER", actorId: actor.id,
+    });
+  });
 }
 
 export type ReturnInput = { receivedAt: Date; files: IncomingFile[]; note: string };

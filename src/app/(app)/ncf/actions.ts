@@ -126,6 +126,18 @@ export async function markSentAction(_: ActionState, d: FormData): Promise<Actio
   redirect(`/ncf/${id(d)}?msg=sent`);
 }
 
+/** The supplier confirmed receipt of the NCF: one click records the time of the click (stage 4 on the form). */
+export async function recordReceiptAction(_: ActionState, d: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  try {
+    await pur.recordSupplierReceipt(user, id(d), new Date());
+  } catch (e) {
+    if (e instanceof AppError) return { error: e.message };
+    throw e;
+  }
+  redirect(`/ncf/${id(d)}?msg=receipt-recorded`);
+}
+
 /** The supplier's reply came back by email: stop the clock and keep the reply files. */
 export async function markReturnedAction(_: ActionState, d: FormData): Promise<ActionState> {
   const user = await requireUser();

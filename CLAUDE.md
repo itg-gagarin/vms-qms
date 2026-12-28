@@ -38,7 +38,7 @@ about. `scripts/reset.ts` drops the `public` schema.
   receives as untrusted. `src/app/api/v1` is read-only and needs a Read API key (`src/platform/api-keys.ts`, data in `src/modules/ncf/api.ts`); it never writes.
   `src/app/api/import` is the only write API: the SAP feed from n8n, Import keys only (`src/modules/ncf/sap-feed.ts`,
   `integrations/n8n/README.md`). A key has one scope; never let a Read key write or an Import key read.
-- Form fields and the printed form are Indonesian, matching the paper form (FR/IG/ALL/IN/QUAC/007); app chrome and
+- Form fields and the printed form are Indonesian, matching the paper form (FR/IG/ALL/QA/QUAC/001 Rev.01, `FORM_CODE` in `labels.ts`); app chrome and
   status names are English. Shared labels live in `src/modules/ncf/labels.ts` (no database imports there; client code uses it).
 - Times are shown in WIB (UTC+7); supplier response time is counted in working days from `calendar_day`.
 - Receipts follow the SAP MRReg export (`scripts/import-mrreg.ts`): 9-digit MRReg and PO, vendor codes, item groups,

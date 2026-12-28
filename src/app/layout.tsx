@@ -1,13 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { connection } from "next/server";
 import { StageBanner } from "@/components/shell/stage-banner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { isStaging, STAGE_BANNER_PX } from "@/platform/environment";
 import "./globals.css";
 
-// shadcn/ui typography: Geist for text and headings, Geist Mono for codes, quantities and dates.
-const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
+// Typography: Plus Jakarta Sans for text and headings (Helvetica, then Arial, while it loads or if it cannot),
+// Geist Mono for codes, quantities and dates. next/font serves the font files from the app itself.
+const sans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-jakarta-sans",
+  fallback: ["Helvetica Neue", "Helvetica", "Arial", "sans-serif"],
+});
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 const TITLE = "VMS · NCF – Integra Group";

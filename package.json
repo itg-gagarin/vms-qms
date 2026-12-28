@@ -18,6 +18,7 @@
     "vercel-build": "tsx scripts/migrate.ts && tsx scripts/seed.ts && next build"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
     "@vercel/blob": "^2.9.0",
     "@vercel/functions": "^4.0.0",
     "bcryptjs": "^3.0.3",

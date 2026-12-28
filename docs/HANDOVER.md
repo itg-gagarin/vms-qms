@@ -10,7 +10,8 @@
 | `APP_URL` | yes | Public base URL, printed in the QR codes. Changing it breaks QRs already printed |
 | `BLOB_READ_WRITE_TOKEN` | on Vercel | Set by Vercel when a Blob store is connected: files go to private Vercel Blob, browsers upload directly |
 | `CRON_SECRET` | on Vercel | Vercel Cron sends it as `Authorization: Bearer`; `/api/jobs/*` accept it or `JOB_SECRET` |
-| `STORAGE_DIR` | without Blob | Evidence and reply files. The Docker image uses `/data/storage`; mount a persistent volume at `/data` |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | on-prem, optional | Files go to an S3-compatible bucket (RustFS, MinIO) through the server. `S3_ENDPOINT` is the S3 API address, not the console; path-style; `S3_REGION` defaults to `us-east-1`. Ignored when Blob is set. Files saved earlier on disk or in Blob still open |
+| `STORAGE_DIR` | without Blob or S3 | Evidence and reply files. The Docker image uses `/data/storage`; mount a persistent volume at `/data` |
 | `JOB_SECRET` | for reminders | Header `x-job-secret` for `POST /api/jobs/reminders`; empty disables the endpoint |
 | `DEFAULT_BU_CODE` | for imports | Business Unit that SAP receipts go to when no branch is mapped; the seed creates it (`INTEGRA` live) |
 | `DEFAULT_BU_NAME` | with the above | Its name for the seed (`Integra Group` live) |

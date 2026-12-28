@@ -61,8 +61,9 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), "Geist", system-ui, sans-serif;
-  --font-display: var(--font-geist-sans), "Geist", system-ui, sans-serif;
+  /* --font-jakarta-sans already ends with the Helvetica fallbacks (layout.tsx); these apply only if it is missing. */
+  --font-sans: var(--font-jakarta-sans, "Helvetica Neue", Helvetica, Arial, sans-serif);
+  --font-display: var(--font-jakarta-sans, "Helvetica Neue", Helvetica, Arial, sans-serif);
   --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
 
   --radius-sm: calc(var(--radius) - 4px);

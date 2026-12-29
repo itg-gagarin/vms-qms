@@ -4,13 +4,18 @@
 // where a scenario needs them (an overdue reply, a send before a weekend, a closed NCF with its whole time trail).
 //
 // Runs only on staging (APP_ENV=staging) with UAT_PREP=1, in the staging build (package.json "vercel-build"); the
-// accounts are the staging demo accounts (<role>@demo.local, password SEED_PASSWORD). Runs once: when UAT NCFs exist
-// it only prints the list again. Never on production or real data.
+// accounts are the staging demo accounts (<role>@demo.local, password SEED_PASSWORD). The approvers in the chain may
+// have their own passwords by now: for the length of the run their accounts take the QC account's password (so the
+// script can sign as them, as the owner decided for this test data) and get their own back at the end, both written
+// to audit_log. Runs once (audit_log UAT_PREP_DONE); afterwards it only prints the list. A run that stopped half-way
+// leaves UAT NCFs without that mark: the next run voids them ("pembuatan terputus") and makes the set again.
+// Never on production or real data.
 import type { Actor } from "../src/platform/access.ts";
 import { loadActor as loadById } from "../src/platform/access.ts";
 import { one, pool, q } from "../src/platform/db.ts";
 import * as ncf from "../src/modules/ncf/index.ts";
 import * as pur from "../src/modules/ncf/purchasing.ts";
+import { audit } from "../src/platform/audit.ts";
 import { at, photo, PW, reply } from "./demo-lib.ts";
 
 type Stage = "DRAFT_PART" | "DRAFT_FULL" | "RETURNED" | "STEP1" | "STEP2" | "STEP3" | "VOID" | "APPROVED" | "SENT" | "RESPONDED" | "CLOSED";
@@ -51,16 +56,22 @@ const CASES: Case[] = [
 ];
 
 const MARK = "[UAT ";
+const ABORTED = "Data uji: pembuatan terputus, dibatalkan.";
+const tagged = "(n.problem_desc like $1 or (n.problem_desc is null and n.follow_up like $1))";
 
 async function main() {
   if (process.env.APP_ENV !== "staging" || process.env.UAT_PREP !== "1") {
     throw new Error("uat-prep: runs only on staging (APP_ENV=staging) with UAT_PREP=1");
   }
-  const done = await one<{ n: number }>(pool, "select count(*)::int as n from ncf where problem_desc like $1 or follow_up like $1", [`${MARK}%`]);
-  if ((done?.n ?? 0) > 0) {
-    console.log(`uat-prep: ${done!.n} UAT NCFs already there, nothing made`);
+  const done = await one(pool, "select 1 from audit_log where entity = 'uat_prep' and action = 'UAT_PREP_DONE'");
+  if (done) {
+    console.log("uat-prep: done before, nothing made");
   } else {
-    await make();
+    await signingAsApprovers(async () => {
+      await voidLeftovers();
+      await make();
+    });
+    await audit(pool, { entity: "uat_prep", entityId: 0, action: "UAT_PREP_DONE", actorType: "SYSTEM" });
   }
   await report();
 }
@@ -78,6 +89,46 @@ async function nextApprover(id: number): Promise<Actor> {
      where n.id = $1 and v.version_no = n.current_version and a.step_no > 0 and a.decision is null order by a.step_no limit 1`, [id]);
   if (!a) throw new Error(`uat-prep: NCF ${id} has no open approval step`);
   return (await loadById(pool, a.approver_id))!;
+}
+
+/** Runs fn while the chain's approvers sign with the QC account's password; their own come back afterwards, always. */
+async function signingAsApprovers(fn: () => Promise<void>) {
+  const qc = await userByEmail("qc@demo.local");
+  const saved = await q<{ id: number; email: string; password_hash: string | null }>(pool,
+    `select u.id::int as id, u.email, u.password_hash from app_user u
+     where u.id in (select approver_id from approval_chain_step where approver_id is not null) and u.id <> $1`, [qc.id]);
+  for (const u of saved) {
+    await pool.query("update app_user set password_hash = (select password_hash from app_user where id = $2) where id = $1", [u.id, qc.id]);
+    await audit(pool, { entity: "app_user", entityId: u.id, action: "UAT_PREP_SIGN_AS", newValue: "test data signed as this approver", actorType: "SYSTEM" });
+  }
+  console.log(`uat-prep: signing as ${saved.map((u) => u.email).join(", ")} for this run`);
+  try {
+    await fn();
+  } finally {
+    for (const u of saved) {
+      await pool.query("update app_user set password_hash = $2 where id = $1", [u.id, u.password_hash]);
+      await audit(pool, { entity: "app_user", entityId: u.id, action: "UAT_PREP_PASSWORD_BACK", actorType: "SYSTEM" });
+    }
+    console.log("uat-prep: approvers have their own passwords back");
+  }
+}
+
+/** UAT NCFs left by a run that stopped half-way: voided, so the receipts are free and the list stays clean. */
+async function voidLeftovers() {
+  const qc = await userByEmail("qc@demo.local");
+  const left = await q<{ id: number; status: string }>(pool,
+    `select n.id::int as id, n.status from ncf n where ${tagged} and n.status not in ('VOID', 'CLOSED') order by n.id`, [`${MARK}%`]);
+  for (const n of left) {
+    try {
+      if (n.status === "DRAFT") await ncf.submit(qc, n.id, PW);
+      while ((await one<{ status: string }>(pool, "select status from ncf where id = $1", [n.id]))!.status === "WAITING_APPROVAL") {
+        await ncf.decide(await nextApprover(n.id), n.id, "REJECTED", PW, ABORTED);
+      }
+    } catch (e) {
+      console.log(`uat-prep: could not void leftover NCF ${n.id} (${(e as Error).message}); it stays as it is`);
+    }
+  }
+  if (left.length) console.log(`uat-prep: voided ${left.length} leftover UAT NCF(s) from a run that stopped`);
 }
 
 async function make() {
@@ -167,7 +218,7 @@ async function report() {
                  when n.status = 'DRAFT' then 'QC'
                  when n.status in ('APPROVED', 'SENT', 'RESPONDED') then 'Purchasing' end as next
      from ncf n join mrreg m on m.id = n.mrreg_id join supplier s on s.id = n.supplier_id left join purchase_order po on po.id = n.po_id
-     where n.problem_desc like $1 or (n.problem_desc is null and n.follow_up like $1) order by n.id`, [`${MARK}%`]);
+     where ${tagged} and coalesce(n.void_reason, '') not like '%' || $2 order by n.id`, [`${MARK}%`, ABORTED]);
   console.log("uat-prep: NCF | status | next | scenarios | MRReg | PO | supplier");
   for (const r of rows) console.log(`UAT ${r.ncf_no} | ${r.status} | ${r.next ?? "-"} | ${r.tag} | ${r.mrreg_no} | ${r.po_no ?? "-"} | ${r.supplier}`);
   const free = await q<{ mrreg_no: string; pos: number; supplier: string }>(pool,

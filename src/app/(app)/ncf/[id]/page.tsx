@@ -21,6 +21,7 @@ import { AppError, fmtDate, fmtDateTime } from "@/platform/util";
 import { ReplyFiles } from "@/components/ncf/reply-files";
 import { directUploads } from "@/platform/files";
 import { closeAction, decideAction, markReturnedAction, markSentAction, recordReceiptAction } from "../actions";
+import { getT } from "@/platform/i18n-server";
 
 const MESSAGES: Record<string, string> = {
   "approved-step": "Approved and signed. The next approver is notified. Nothing else waits for your signature.",
@@ -36,6 +37,7 @@ const MESSAGES: Record<string, string> = {
 type Role = "qc" | "approver" | "purchasing" | null;
 
 export default async function NcfPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ msg?: string; prev?: string }> }) {
+  const t = await getT();
   const user = await requireUser();
   const { id } = await params;
   const { msg, prev } = await searchParams;
@@ -64,24 +66,24 @@ export default async function NcfPage({ params, searchParams }: { params: Promis
       : null;
   // The one green (advance) action on the screen.
   const primary =
-    actor === "qc" ? { href: `/ncf/${d.id}/edit`, label: "Edit and submit" }
-      : actor === "approver" ? { href: "#action", label: `Approve as ${pending!.title}` }
-      : actor === "purchasing" ? { href: "#action", label: d.status === "APPROVED" ? "Mark as sent" : d.status === "SENT" ? "Mark returned" : "Verify and close" }
+    actor === "qc" ? { href: `/ncf/${d.id}/edit`, label: t("Edit and submit") }
+      : actor === "approver" ? { href: "#action", label: t("Approve as {title}", { title: pending!.title }) }
+      : actor === "purchasing" ? { href: "#action", label: t(d.status === "APPROVED" ? "Mark as sent" : d.status === "SENT" ? "Mark returned" : "Verify and close") }
       : null;
 
   return (
     <Shell>
-      <section className="card overflow-hidden p-0" aria-label="NCF summary">
+      <section className="card overflow-hidden p-0" aria-label={t("NCF summary")}>
         <div className="flex flex-col gap-4 px-4 pb-4 pt-4 sm:px-5 sm:pt-5">
-          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
-            <Link href="/ncf" className="text-muted-foreground no-underline hover:text-foreground">NCF Management</Link>
+          <nav aria-label={t("Breadcrumb")} className="flex flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
+            <Link href="/ncf" className="text-muted-foreground no-underline hover:text-foreground">{t("NCF Management")}</Link>
             <span aria-hidden="true" className="text-zinc-300">/</span>
-            <Link href={`/ncf?status=${d.status}`} className="text-muted-foreground no-underline hover:text-foreground">{STATUS_LABEL[d.status]}</Link>
+            <Link href={`/ncf?status=${d.status}`} className="text-muted-foreground no-underline hover:text-foreground">{t(STATUS_LABEL[d.status])}</Link>
           </nav>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-mono text-[20px] font-semibold leading-tight tracking-tight">NCF {d.ncf_no}</h1>
+                <h1 className="font-mono text-[20px] font-semibold leading-tight tracking-tight">{t("NCF")} {d.ncf_no}</h1>
                 <StatusBadge status={d.status} />
               </div>
               <p className="mt-1 text-[13px] text-muted-foreground">
@@ -89,7 +91,7 @@ export default async function NcfPage({ params, searchParams }: { params: Promis
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Link href={`/print/${d.id}`} className="btn" target="_blank"><Printer size={16} aria-hidden="true" /> Print form</Link>
+              <Link href={`/print/${d.id}`} className="btn" target="_blank"><Printer size={16} aria-hidden="true" /> {t("Print form")}</Link>
               {/* A jump to the action panel; when the panel is on this page, its button is the one green action. */}
               {primary && <Link href={primary.href} className={`max-md:hidden ${actor === "qc" ? "btn btn-advance" : "btn"}`}>{primary.label}</Link>}
             </div>
@@ -98,7 +100,7 @@ export default async function NcfPage({ params, searchParams }: { params: Promis
             {([
               ["No. MRReg", d.mrreg_no ?? "–", true],
               ["No. PO", d.po_no ?? "–", true],
-              ["Business Unit", d.bu_name, false],
+              [t("Business Unit"), d.bu_name, false],
               ["Tanggal Masuk", fmtDate(d.receipt_date), true],
               ["Dibuat oleh", `${d.created_by_name}`, false],
               ["Dibuat", fmtDate(d.created_at), true],
@@ -117,7 +119,7 @@ export default async function NcfPage({ params, searchParams }: { params: Promis
       </section>
 
       {msg && MESSAGES[msg] && <Banner kind="ok">{MESSAGES[msg]}</Banner>}
-      {msg === "signed-next" && prev && <Banner kind="ok">Signed NCF {prev}. This is the next NCF waiting for your signature.</Banner>}
+      {msg === "signed-next" && prev && <Banner kind="ok">{t("Signed NCF {prev}. This is the next NCF waiting for your signature.", { prev })}</Banner>}
 
       {actor && actor !== "qc" && (
         <div id="action" className="scroll-mt-20">
@@ -135,10 +137,10 @@ export default async function NcfPage({ params, searchParams }: { params: Promis
           {["SENT", "RESPONDED", "CLOSED"].includes(d.status) && <NcfPart2 d={d} fileHref={fileHref} />}
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-6 xl:sticky xl:top-4" aria-label="Signatures and audit trail">
-          <Section title="Signatures" aside={d.version && d.version.version_no > 1 ? `Versi ${d.version.version_no}` : undefined}>
+        <aside className="flex min-w-0 flex-col gap-6 xl:sticky xl:top-4" aria-label={t("Signatures and audit trail")}>
+          <Section title={t("Signatures")} aside={d.version && d.version.version_no > 1 ? `Versi ${d.version.version_no}` : undefined}>
             {d.approvals.length === 0 ? (
-              <p className="text-muted-foreground">Signatures start when QC submits.</p>
+              <p className="text-muted-foreground">{t("Signatures start when QC submits.")}</p>
             ) : (
               <ol className="flex flex-col">
                 {d.approvals.map((a) => (
@@ -148,8 +150,8 @@ export default async function NcfPage({ params, searchParams }: { params: Promis
                     <div className="flex justify-between gap-2">
                       <span className="font-semibold">{a.title}</span>
                       <span className={`text-[13px] font-medium ${a.decision === "APPROVED" ? "text-status-emerald" : a.decision ? "text-status-red" : "text-muted-foreground"}`}>
-                        {a.decision === "APPROVED" ? "Signed" : a.decision === "RETURNED" ? "Returned" : a.decision === "REJECTED" ? "Rejected"
-                          : d.status !== "WAITING_APPROVAL" ? "Not reached" : a.id === pending?.id ? "Waiting" : "Queued"}
+                        {a.decision === "APPROVED" ? t("Signed") : a.decision === "RETURNED" ? t("Returned") : a.decision === "REJECTED" ? t("Rejected")
+                          : d.status !== "WAITING_APPROVAL" ? t("Not reached") : a.id === pending?.id ? t("Waiting") : t("Queued")}
                       </span>
                     </div>
                     <div className="text-[13px] text-foreground/80">
@@ -162,7 +164,7 @@ export default async function NcfPage({ params, searchParams }: { params: Promis
             )}
           </Section>
 
-          <Section title="Audit trail" aside={`${trail.length} events`}>
+          <Section title={t("Audit trail")} aside={t("{trail} events", { trail: trail.length })}>
             <div className="max-h-[70vh] overflow-y-auto pr-1">
               <AuditTimeline events={trail} />
             </div>
@@ -175,25 +177,26 @@ export default async function NcfPage({ params, searchParams }: { params: Promis
 }
 
 /** One line under the title: where the NCF stands, in words. */
-function StatusStrip({ d, pending, runningDays }: { d: NcfDetail; pending?: NcfDetail["approvals"][number]; runningDays: number | null }) {
+async function StatusStrip({ d, pending, runningDays }: { d: NcfDetail; pending?: NcfDetail["approvals"][number]; runningDays: number | null }) {
+  const t = await getT();
   const chain = d.approvals.filter((a) => a.step_no > 0);
   const lastReturn = d.history.filter((h) => h.decision === "RETURNED").at(-1);
   const [title, rest, tone] = ((): [string, string, "slate" | "amber" | "red" | "emerald"] => {
     switch (d.status) {
       case "DRAFT":
-        return lastReturn ? ["Returned to QC", `${lastReturn.signer_name}: ${lastReturn.comment}`, "amber"] : ["Draft", "QC is filling it in", "slate"];
+        return lastReturn ? [t("Returned to QC"), `${lastReturn.signer_name}: ${lastReturn.comment}`, "amber"] : [t("Draft"), t("QC is filling it in"), "slate"];
       case "WAITING_APPROVAL":
-        return ["Pending approval", `step ${pending?.step_no} of ${chain.length}, waiting for ${pending?.signer_name} (${pending?.title})`, "amber"];
+        return [t("Pending approval"), t("step {step} of {steps}, waiting for {name} ({title})", { step: pending?.step_no, steps: chain.length, name: pending?.signer_name, title: pending?.title }), "amber"];
       case "APPROVED":
-        return ["Approved", "waiting for Purchasing to send the form to the supplier", "slate"];
+        return [t("Approved"), t("waiting for Purchasing to send the form to the supplier"), "slate"];
       case "SENT":
-        return ["Sent to supplier", `${fmtDateTime(d.request?.sent_at)} · ${runningDays} working day${runningDays === 1 ? "" : "s"} so far, no reply yet`, "amber"];
+        return [t("Sent to supplier"), t(runningDays === 1 ? "{at} · {n} working day so far, no reply yet" : "{at} · {n} working days so far, no reply yet", { at: fmtDateTime(d.request?.sent_at), n: runningDays }), "amber"];
       case "RESPONDED":
-        return ["Supplier replied", `${fmtDateTime(d.request?.responded_at)} after ${d.request?.response_working_days} working days · to verify`, "slate"];
+        return [t("Supplier replied"), t("{at} after {n} working days · to verify", { at: fmtDateTime(d.request?.responded_at), n: d.request?.response_working_days }), "slate"];
       case "CLOSED":
-        return ["Closed", `${fmtDate(d.closed_at)} by ${d.closed_by_name} · supplier replied in ${d.request?.response_working_days} working days`, "emerald"];
+        return [t("Closed"), t("{at} by {name} · supplier replied in {n} working days", { at: fmtDate(d.closed_at), name: d.closed_by_name, n: d.request?.response_working_days }), "emerald"];
       case "VOID":
-        return ["Void", d.void_reason ?? "", "red"];
+        return [t("Void"), d.void_reason ?? "", "red"];
     }
   })();
   const color = {
@@ -212,15 +215,16 @@ function StatusStrip({ d, pending, runningDays }: { d: NcfDetail; pending?: NcfD
  * The approver's decision. Each choice opens a signing dialog that shows what is being signed and what the signature
  * means; the password confirms it (electronic signature, CLAUDE.md). Returning or rejecting needs a reason.
  */
-function ApprovalPanel({ d, pending }: { d: NcfDetail; pending: NcfDetail["approvals"][number] }) {
+async function ApprovalPanel({ d, pending }: { d: NcfDetail; pending: NcfDetail["approvals"][number] }) {
+  const t = await getT();
   const steps = d.approvals.filter((a) => a.step_no > 0).length;
   const defects = d.items.reduce((t, i) => t + i.qty_defect, 0);
   const what = (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-border bg-muted/50 p-3 text-[13px]">
-      <div><dt className="text-xs font-medium text-muted-foreground">NCF</dt><dd className="num">{d.ncf_no} · versi {d.version?.version_no}</dd></div>
-      <div><dt className="text-xs font-medium text-muted-foreground">Supplier</dt><dd className="truncate">{d.supplier_name}</dd></div>
-      <div><dt className="text-xs font-medium text-muted-foreground">Barang</dt><dd className="num">{d.items.length} item · {defects} cacat</dd></div>
-      <div><dt className="text-xs font-medium text-muted-foreground">Step</dt><dd>{pending.step_no} of {steps} · {pending.title}</dd></div>
+      <div><dt className="text-xs font-medium text-muted-foreground">{t("NCF")}</dt><dd className="num">{d.ncf_no} · versi {d.version?.version_no}</dd></div>
+      <div><dt className="text-xs font-medium text-muted-foreground">{t("Supplier")}</dt><dd className="truncate">{d.supplier_name}</dd></div>
+      <div><dt className="text-xs font-medium text-muted-foreground">{t("Barang")}</dt><dd className="num">{d.items.length} item · {defects} cacat</dd></div>
+      <div><dt className="text-xs font-medium text-muted-foreground">{t("Step")}</dt><dd>{t("{step} of {steps}", { step: pending.step_no, steps })} · {pending.title}</dd></div>
     </dl>
   );
   const sign = (decision: "APPROVED" | "RETURNED" | "REJECTED") => {
@@ -239,7 +243,7 @@ function ApprovalPanel({ d, pending }: { d: NcfDetail; pending: NcfDetail["appro
         {what}
         {needsReason && (
           <div className="flex flex-col gap-2">
-            <label htmlFor={`comment-${key}`} className="label">Reason (QC sees this)</label>
+            <label htmlFor={`comment-${key}`} className="label">{t("Reason (QC sees this)")}</label>
             <ReasonChips target={`comment-${key}`} reasons={decision === "RETURNED"
               ? ["Lengkapi foto bukti.", "Periksa kembali jumlah sample dan cacat.", "Perjelas uraian masalah.", "PO atau barang tidak sesuai."]
               : ["Bukan cacat, masih dalam toleransi.", "Barang sesuai spesifikasi PO.", "NCF ganda untuk penerimaan yang sama."]} />
@@ -247,78 +251,80 @@ function ApprovalPanel({ d, pending }: { d: NcfDetail; pending: NcfDetail["appro
           </div>
         )}
         <p className="rounded-md border-l-2 border-primary bg-tint/50 px-3 py-2 text-[12.5px] text-foreground/80">
-          {meaning} Tanda tangan ini tercatat dengan nama, jabatan, tanggal dan jam.
+          {meaning} {t("Tanda tangan ini tercatat dengan nama, jabatan, tanggal dan jam.")}
         </p>
         <div>
-          <label htmlFor={`pw-${key}`} className="label">Your password, to sign</label>
+          <label htmlFor={`pw-${key}`} className="label">{t("Your password, to sign")}</label>
           <input id={`pw-${key}`} name="password" type="password" required autoComplete="current-password" className="input" autoFocus={!needsReason} />
         </div>
         <div className="flex justify-end">
           <Submit className={decision === "APPROVED" ? "btn btn-advance" : decision === "REJECTED" ? "btn btn-danger" : "btn btn-commit"}>
-            {decision === "APPROVED" ? "Sign and approve" : decision === "RETURNED" ? "Sign and return" : "Sign and reject"}
+            {decision === "APPROVED" ? t("Sign and approve") : decision === "RETURNED" ? t("Sign and return") : t("Sign and reject")}
           </Submit>
         </div>
       </ModalForm>
     );
   };
   return (
-    <Section title="Your decision" aside={`Step ${pending.step_no} of ${steps}: ${pending.title}`}>
-      <p className="text-[13px] text-muted-foreground">Read the NCF below, then decide. Each decision is your electronic signature, confirmed with your password.</p>
+    <Section title={t("Your decision")} aside={t("Step {step_no} of {steps}: {title}", { step_no: pending.step_no, steps, title: pending.title })}>
+      <p className="text-[13px] text-muted-foreground">{t("Read the NCF below, then decide. Each decision is your electronic signature, confirmed with your password.")}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Modal label="Approve" icon={<Check size={16} aria-hidden="true" />} buttonClassName="btn btn-advance" title={`Approve NCF ${d.ncf_no}`}
-          description="Check what you are signing, then confirm with your password.">{sign("APPROVED")}</Modal>
-        <Modal label="Return to QC" icon={<CornerUpLeft size={16} aria-hidden="true" />} title={`Return NCF ${d.ncf_no} to QC`}
-          description="QC corrects the form and signs a new version; the approvals start again.">{sign("RETURNED")}</Modal>
-        <Modal label="Reject" icon={<X size={16} aria-hidden="true" />} buttonClassName="btn border-red-200 text-red-700 hover:bg-red-50" title={`Reject NCF ${d.ncf_no}`}
-          description="The NCF becomes void. Use this when it is not a supplier non-conformity.">{sign("REJECTED")}</Modal>
+        <Modal label={t("Approve")} icon={<Check size={16} aria-hidden="true" />} buttonClassName="btn btn-advance" title={t("Approve NCF {ncf_no}", { ncf_no: d.ncf_no })}
+          description={t("Check what you are signing, then confirm with your password.")}>{sign("APPROVED")}</Modal>
+        <Modal label={t("Return to QC")} icon={<CornerUpLeft size={16} aria-hidden="true" />} title={t("Return NCF {ncf_no} to QC", { ncf_no: d.ncf_no })}
+          description={t("QC corrects the form and signs a new version; the approvals start again.")}>{sign("RETURNED")}</Modal>
+        <Modal label={t("Reject")} icon={<X size={16} aria-hidden="true" />} buttonClassName="btn border-red-200 text-red-700 hover:bg-red-50" title={t("Reject NCF {ncf_no}", { ncf_no: d.ncf_no })}
+          description={t("The NCF becomes void. Use this when it is not a supplier non-conformity.")}>{sign("REJECTED")}</Modal>
       </div>
     </Section>
   );
 }
 
 /** No link leaves Integra: Purchasing exports the form, emails it from their own mailbox, and records when. */
-function SendPanel({ d }: { d: NcfDetail }) {
+async function SendPanel({ d }: { d: NcfDetail }) {
+  const t = await getT();
   return (
-    <Section title="Send to supplier">
+    <Section title={t("Send to supplier")}>
       <div className="grid gap-4 md:grid-cols-[1fr_320px]">
         <ol className="flex list-decimal flex-col gap-1 pl-5 text-foreground/80">
           <li>
-            Export the form as PDF{" "}
-            <Link href={`/print/${d.id}?export=1`} target="_blank" className="btn ml-1 h-8 px-3"><FileDown size={15} aria-hidden="true" /> Export form (PDF)</Link>
+            {t("Export the form as PDF")}{" "}
+            <Link href={`/print/${d.id}?export=1`} target="_blank" className="btn ml-1 h-8 px-3"><FileDown size={15} aria-hidden="true" /> {t("Export form (PDF)")}</Link>
           </li>
-          <li>Email the PDF to the supplier from your own mailbox. Contacts are in the Supplier Outbox. The supplier fills in Part 2 and emails it back.</li>
-          <li>Record when it was sent. <span className="font-semibold">The supplier&apos;s response clock starts then.</span></li>
+          <li>{t("Email the PDF to the supplier from your own mailbox. Contacts are in the Supplier Outbox. The supplier fills in Part 2 and emails it back.")}</li>
+          <li>{t("Record when it was sent.")} <span className="font-semibold">{t("The supplier's response clock starts then.")}</span></li>
         </ol>
         <ActionForm action={markSentAction} className="flex flex-col gap-2">
           <input type="hidden" name="id" value={d.id} />
           <div>
-            <label htmlFor="sent_at" className="label">Sent at (WIB)</label>
+            <label htmlFor="sent_at" className="label">{t("Sent at (WIB)")}</label>
             <input id="sent_at" name="sent_at" type="datetime-local" required defaultValue={nowWibLocal()} className="input" />
           </div>
-          <div><Submit className="btn btn-advance">Mark as sent</Submit></div>
+          <div><Submit className="btn btn-advance">{t("Mark as sent")}</Submit></div>
         </ActionForm>
       </div>
     </Section>
   );
 }
 
-function ReturnPanel({ d, runningDays }: { d: NcfDetail; runningDays: number | null }) {
+async function ReturnPanel({ d, runningDays }: { d: NcfDetail; runningDays: number | null }) {
+  const t = await getT();
   const received = d.request?.supplier_received_at;
   return (
-    <Section title="Supplier reply" aside={<>Sent <span className="font-mono">{fmtDateTime(d.request?.sent_at)}</span> · {runningDays} wd so far</>}>
+    <Section title={t("Supplier reply")} aside={<>{t("Sent")} <span className="font-mono">{fmtDateTime(d.request?.sent_at)}</span> · {t("{n} wd so far", { n: runningDays })}</>}>
       {/* Stage 4 on the form. One click when the supplier confirms they got the form; the clock does not change. */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-4">
         {received ? (
           <p className="text-foreground/80">
-            Supplier confirmed receipt <span className="font-mono">{fmtDateTime(received)}</span>
+            {t("Supplier confirmed receipt")} <span className="font-mono">{fmtDateTime(received)}</span>
             {d.request?.receipt_recorded_by_name && <> · {d.request.receipt_recorded_by_name}</>}
           </p>
         ) : (
           <>
-            <p className="text-foreground/80">Has the supplier confirmed they received the form?</p>
+            <p className="text-foreground/80">{t("Has the supplier confirmed they received the form?")}</p>
             <ActionForm action={recordReceiptAction}>
               <input type="hidden" name="id" value={d.id} />
-              <Submit className="btn">Supplier confirmed receipt</Submit>
+              <Submit className="btn">{t("Supplier confirmed receipt")}</Submit>
             </ActionForm>
           </>
         )}
@@ -326,42 +332,42 @@ function ReturnPanel({ d, runningDays }: { d: NcfDetail; runningDays: number | n
       <ActionForm action={markReturnedAction} className="flex flex-col gap-3">
         <input type="hidden" name="id" value={d.id} />
         <p className="text-foreground/80">
-          When the supplier&apos;s reply arrives by email, attach it (the email saved as PDF or .eml, or the filled-in form) and mark it
-          returned. The clock stops at the time you enter. The system keeps the reply as received; it does not re-type the CAPA.
+          {t("When the supplier's reply arrives by email, attach it (the email saved as PDF or .eml, or the filled-in form) and mark it returned. The clock stops at the time you enter. The system keeps the reply as received; it does not re-type the CAPA.")}
         </p>
         <div className="grid gap-3 sm:grid-cols-[220px_1fr]">
           <div>
-            <label htmlFor="received_at" className="label">Received at (WIB)</label>
+            <label htmlFor="received_at" className="label">{t("Received at (WIB)")}</label>
             <input id="received_at" name="received_at" type="datetime-local" required defaultValue={nowWibLocal()} className="input" />
           </div>
           <div>
-            <label htmlFor="files" className="label">Supplier&apos;s reply</label>
+            <label htmlFor="files" className="label">{t("Supplier's reply")}</label>
             <ReplyFiles direct={directUploads()} />
           </div>
         </div>
         <div>
-          <label htmlFor="note" className="label">Note (optional)</label>
-          <input id="note" name="note" className="input" placeholder="e.g. replied by Hendra to purchasing@" />
+          <label htmlFor="note" className="label">{t("Note (optional)")}</label>
+          <input id="note" name="note" className="input" placeholder={t("e.g. replied by Hendra to purchasing@")} />
         </div>
-        <div><Submit className="btn btn-advance">Mark returned</Submit></div>
+        <div><Submit className="btn btn-advance">{t("Mark returned")}</Submit></div>
       </ActionForm>
     </Section>
   );
 }
 
-function ClosePanel({ d, fileHref }: { d: NcfDetail; fileHref: (f: number) => string }) {
+async function ClosePanel({ d, fileHref }: { d: NcfDetail; fileHref: (f: number) => string }) {
+  const t = await getT();
   const reply = d.evidence.filter((e) => e.capa_response_id !== null);
   return (
-    <Section title="Verify and close" aside={<>Reply received <span className="font-mono">{fmtDateTime(d.request?.responded_at)}</span></>}>
+    <Section title={t("Verify and close")} aside={<>{t("Reply received")} <span className="font-mono">{fmtDateTime(d.request?.responded_at)}</span></>}>
       <div className="grid gap-4 md:grid-cols-2">
         <div>
-          <div className="label">Supplier&apos;s reply</div>
-          {reply.length ? <EvidenceList items={reply} fileHref={fileHref} /> : <p className="text-muted-foreground">No file.</p>}
+          <div className="label">{t("Supplier's reply")}</div>
+          {reply.length ? <EvidenceList items={reply} fileHref={fileHref} /> : <p className="text-muted-foreground">{t("No file.")}</p>}
         </div>
         <ActionForm action={closeAction} className="flex flex-col gap-2">
           <input type="hidden" name="id" value={d.id} />
-          <p className="text-[13px] text-muted-foreground">Close once you have checked the supplier&apos;s reply. The NCF then becomes read-only.</p>
-          <div><Submit className="btn btn-advance">Close NCF</Submit></div>
+          <p className="text-[13px] text-muted-foreground">{t("Close once you have checked the supplier's reply. The NCF then becomes read-only.")}</p>
+          <div><Submit className="btn btn-advance">{t("Close NCF")}</Submit></div>
         </ActionForm>
       </div>
     </Section>

@@ -3,6 +3,7 @@
 import { Camera, Paperclip, Video, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useDirectUpload } from "@/components/ui/direct-upload";
+import { useT } from "@/components/i18n";
 
 const ACCEPT = "image/*,video/mp4,video/quicktime,application/pdf,.docx,.xlsx";
 
@@ -12,6 +13,7 @@ const ACCEPT = "image/*,video/mp4,video/quicktime,application/pdf,.docx,.xlsx";
  * sent together as `files` with the surrounding form.
  */
 export function EvidencePicker({ direct = false }: { direct?: boolean }) {
+  const t = useT();
   useDirectUpload(direct, "evidence");
   // Each picked file with its preview link (images only), made when the file is added.
   const [items, setItems] = useState<{ file: File; url: string | null }[]>([]);
@@ -58,15 +60,15 @@ export function EvidencePicker({ direct = false }: { direct?: boolean }) {
       <div className="flex flex-wrap gap-2">
         {/* Phones and tablets: straight to the camera */}
         <label className={`${pick} hidden cursor-pointer pointer-coarse:inline-flex`}>
-          <Camera size={16} aria-hidden="true" /> Take photo
+          <Camera size={16} aria-hidden="true" /> {t("Take photo")}
           <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
         </label>
         <label className={`${pick} hidden cursor-pointer pointer-coarse:inline-flex`}>
-          <Video size={16} aria-hidden="true" /> Record video
+          <Video size={16} aria-hidden="true" /> {t("Record video")}
           <input type="file" accept="video/*" capture="environment" className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
         </label>
         <label htmlFor="files" className={`${pick} cursor-pointer`}>
-          <Paperclip size={16} aria-hidden="true" /> Choose files
+          <Paperclip size={16} aria-hidden="true" /> {t("Choose files")}
         </label>
         <input id="files" type="file" multiple accept={ACCEPT} className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
       </div>
@@ -87,14 +89,14 @@ export function EvidencePicker({ direct = false }: { direct?: boolean }) {
                 <span className="num text-[11px] text-muted-foreground">{size(f.size)}</span>
               </span>
               <button type="button" onClick={() => remove(k)} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                aria-label={`Remove ${f.name}`}>
+                aria-label={t("Remove {name}", { name: f.name })}>
                 <X size={15} aria-hidden="true" />
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-[12px] text-muted-foreground">No file chosen yet. Photos, videos (up to 50 MB), PDF, Word or Excel.</p>
+        <p className="text-[12px] text-muted-foreground">{t("No file chosen yet. Photos, videos (up to 50 MB), PDF, Word or Excel.")}</p>
       )}
     </div>
   );

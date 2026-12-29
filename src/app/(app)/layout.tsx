@@ -10,6 +10,7 @@ import { requireUser } from "@/platform/auth";
 import { selectedBu, unitsFor } from "@/platform/business-units";
 import { isStaging } from "@/platform/environment";
 import { inbox } from "@/platform/notifications";
+import { getT } from "@/platform/i18n-server";
 
 // Sidebar names for the NCF statuses, in workflow order. Every status is listed, so no NCF falls between links.
 const NCF_STATUS_NAV: [NcfStatus, string][] = [
@@ -27,6 +28,7 @@ const NCF_STATUS_NAV: [NcfStatus, string][] = [
  * with the roles that may open it (the same list the module's pages check). Items without a role are left out.
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const t = await getT();
   const user = await requireUser();
   const seen = visibleStatuses(user);
   const units = await unitsFor(user);
@@ -38,27 +40,27 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
 
   const menu: { label: string; items: (NavItem & { show: boolean })[] }[] = [
-      { label: "Workspace", items: [{ href: "/home", label: "Home", icon: "home", show: true }] },
+      { label: t("Workspace"), items: [{ href: "/home", label: t("Home"), icon: "home", show: true }] },
       {
-        label: "Quality · NCF",
+        label: t("Quality · NCF"),
         items: [
           {
-            href: "/ncf", label: "NCF Management", icon: "ncf", show: seen.length > 0, count: counts.toSign || undefined,
+            href: "/ncf", label: t("NCF Management"), icon: "ncf", show: seen.length > 0, count: counts.toSign || undefined,
             children: NCF_STATUS_NAV.filter(([value]) => seen.includes(value))
-              .map(([value, label]) => ({ label, param: "status", value, count: counts.byStatus[value] })),
+              .map(([value, label]) => ({ label: t(label), param: "status", value, count: counts.byStatus[value] })),
           },
-          { href: "/ncf/new", label: "SAP Goods Receipt", icon: "receipt", show: hasRole(user, "QC_INSPECTOR") },
-          { href: "/reports", label: "Reports", icon: "chart", show: hasRole(user, REPORT_ROLES) },
+          { href: "/ncf/new", label: t("SAP Goods Receipt"), icon: "receipt", show: hasRole(user, "QC_INSPECTOR") },
+          { href: "/reports", label: t("Reports"), icon: "chart", show: hasRole(user, REPORT_ROLES) },
         ],
       },
       {
-        label: "Purchasing",
+        label: t("Purchasing"),
         items: [
-          { href: "/outbox", label: "Supplier Outbox", icon: "mail", show: hasRole(user, ["PURCHASING", "PCH_DIV_HEAD"]) },
-          { href: "/suppliers", label: "Supplier Master", icon: "supplier", show: hasRole(user, SUPPLIER_ROLES) },
+          { href: "/outbox", label: t("Supplier Outbox"), icon: "mail", show: hasRole(user, ["PURCHASING", "PCH_DIV_HEAD"]) },
+          { href: "/suppliers", label: t("Supplier Master"), icon: "supplier", show: hasRole(user, SUPPLIER_ROLES) },
         ],
       },
-      { label: "Administration", items: [{ href: "/settings", label: "Master Settings", icon: "settings", show: hasRole(user, "SUPER_ADMIN") }] },
+      { label: t("Administration"), items: [{ href: "/settings", label: t("Master Settings"), icon: "settings", show: hasRole(user, "SUPER_ADMIN") }] },
   ];
   const groups: NavGroup[] = menu
     .map((g) => ({
@@ -69,19 +71,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // The phone bar's centre button follows the person's main role.
   const centre: CentreAction = {
-    QC_INSPECTOR: { href: "/ncf/new", label: "New NCF", icon: "plus" },
-    NCF_APPROVER: { href: "/ncf?tab=approve", label: "To sign", icon: "sign", count: counts.toSign },
-    PURCHASING: { href: "/outbox", label: "Supplier Outbox", icon: "send", count: counts.byStatus.APPROVED },
-    PCH_DIV_HEAD: { href: "/outbox", label: "Supplier Outbox", icon: "send", count: counts.byStatus.APPROVED },
-    AUDITOR: { href: "/reports", label: "Reports", icon: "chart" },
-    SUPER_ADMIN: { href: "/reports", label: "Reports", icon: "chart" },
+    QC_INSPECTOR: { href: "/ncf/new", label: t("New NCF"), icon: "plus" },
+    NCF_APPROVER: { href: "/ncf?tab=approve", label: t("To sign"), icon: "sign", count: counts.toSign },
+    PURCHASING: { href: "/outbox", label: t("Supplier Outbox"), icon: "send", count: counts.byStatus.APPROVED },
+    PCH_DIV_HEAD: { href: "/outbox", label: t("Supplier Outbox"), icon: "send", count: counts.byStatus.APPROVED },
+    AUDITOR: { href: "/reports", label: t("Reports"), icon: "chart" },
+    SUPER_ADMIN: { href: "/reports", label: t("Reports"), icon: "chart" },
   }[primaryRole(user)] as CentreAction;
 
-  const roleNames = [...new Set(user.roles.map((r) => ROLES.find((x) => x.role === r.role)?.label ?? r.role))];
+  const roleNames = [...new Set(user.roles.map((r) => t(ROLES.find((x) => x.role === r.role)?.label ?? r.role)))];
   return (
     <AppShell groups={groups} search={seen.length > 0} units={units} bu={bu} centre={centre} staging={isStaging()}
       collapsed={jar.get("vms_nav")?.value === "collapsed"}
-      notes={notes.items.map((n) => ({ id: n.id, title: n.title, at: new Date(n.at).toISOString(), read: n.read, todo: n.todo }))} unread={notes.unread}
+      notes={notes.items.map((n) => ({ id: n.id, title: t(n.title), at: new Date(n.at).toISOString(), read: n.read, todo: n.todo }))} unread={notes.unread}
       user={{ name: user.name, position: user.position, roles: roleNames }}>
       {children}
     </AppShell>

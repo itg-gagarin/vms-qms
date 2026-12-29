@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "./alert";
 import { Avatar as UiAvatar, AvatarFallback } from "./avatar";
 import { Badge } from "./badge";
 import { cn } from "./utils";
+import { getT } from "@/platform/i18n-server";
 
 // A badge means a state (shadcn Badge, outline). Waiting is amber, done is emerald, refused is red, ready-to-advance is
 // INTEC green, returned-and-to-verify is indigo; a draft is neutral. Each badge carries a dot so it reads without colour.
@@ -22,17 +23,19 @@ const STATUS_TONE: Record<NcfStatus, Tone> = {
   DRAFT: "slate", WAITING_APPROVAL: "amber", APPROVED: "green", SENT: "amber", RESPONDED: "indigo", CLOSED: "emerald", VOID: "red",
 };
 
-export function StatusBadge({ status }: { status: NcfStatus }) {
-  return <StatePill tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</StatePill>;
+export async function StatusBadge({ status }: { status: NcfStatus }) {
+  const t = await getT();
+  return <StatePill tone={STATUS_TONE[status]}>{t(STATUS_LABEL[status])}</StatePill>;
 }
 
 /** A state badge for anything that is not an NCF status (e.g. the SAP status of a receipt). */
-export function StatePill({ tone, children }: { tone: Tone; children: ReactNode }) {
+export async function StatePill({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const t = await getT();
   const [box, dot] = TONES[tone];
   return (
     <Badge variant="outline" className={cn("gap-1.5 rounded-md px-2 font-medium", box)}>
       <span aria-hidden="true" className={cn("size-1.5 rounded-full", dot)} />
-      {children}
+      {typeof children === "string" ? t(children) : children}
     </Badge>
   );
 }
@@ -57,24 +60,25 @@ export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
  * `missing` marks a draft card that still blocks submitting: a quiet badge while filling in, and a red outline
  * with the list once a submit has failed (`flag`). `flush` drops the body padding, for tables and lists.
  */
-export function Section({ title, aside, description, actions, children, id, missing, flag, flush }: {
+export async function Section({ title, aside, description, actions, children, id, missing, flag, flush }: {
   title: string; aside?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; id?: string;
   missing?: string[]; flag?: boolean; flush?: boolean;
 }) {
+  const t = await getT();
   const todo = missing && missing.length > 0;
   const loud = todo && flag;
   return (
     <section className={cn("scroll-mt-20 overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm",
-      loud && "border-destructive/60 ring-[3px] ring-destructive/15")} aria-label={title} id={id}
+      loud && "border-destructive/60 ring-[3px] ring-destructive/15")} aria-label={t(title)} id={id}
       data-missing={loud ? "flag" : todo ? "todo" : undefined}>
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3 sm:px-5">
         <div className="min-w-0">
-          <h2 className="leading-none font-semibold">{title}</h2>
-          {description && <p className="mt-1.5 text-sm text-muted-foreground">{description}</p>}
+          <h2 className="leading-none font-semibold">{t(title)}</h2>
+          {description && <p className="mt-1.5 text-sm text-muted-foreground">{typeof description === "string" ? t(description) : description}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {todo && !loud ? <StatePill tone="amber">To complete</StatePill>
-            : aside ? <span className="text-sm text-muted-foreground">{aside}</span> : null}
+          {todo && !loud ? <StatePill tone="amber">{t("To complete")}</StatePill>
+            : aside ? <span className="text-sm text-muted-foreground">{typeof aside === "string" ? t(aside) : aside}</span> : null}
           {actions}
         </div>
       </header>
@@ -82,7 +86,7 @@ export function Section({ title, aside, description, actions, children, id, miss
         {loud && (
           <Alert variant="destructive" className={cn("mb-4 border-destructive/30 bg-destructive/5", flush && "mx-4 mt-4 w-auto")}>
             <CircleAlert aria-hidden="true" />
-            <AlertDescription className="text-destructive"><span><b>Fill in before submitting:</b> {missing.join(" ")}</span></AlertDescription>
+            <AlertDescription className="text-destructive"><span><b>{t("Fill in before submitting:")}</b> {missing.join(" ")}</span></AlertDescription>
           </Alert>
         )}
         {children}
@@ -91,10 +95,11 @@ export function Section({ title, aside, description, actions, children, id, miss
   );
 }
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
+export async function Field({ label, children }: { label: string; children: ReactNode }) {
+  const t = await getT();
   return (
     <div className="min-w-[140px] flex-1 sm:min-w-[180px]">
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+      <div className="text-xs font-medium text-muted-foreground">{t(label)}</div>
       <div className="mt-1 whitespace-pre-line text-[13px] text-foreground">{children || <span className="text-muted-foreground">–</span>}</div>
     </div>
   );
@@ -107,7 +112,9 @@ export function FieldGrid({ children, cols = 3 }: { children: ReactNode; cols?: 
 }
 
 /** A message across the page (shadcn Alert), tinted by kind. */
-export function Banner({ kind = "info", children }: { kind?: "info" | "error" | "ok" | "warn"; children: ReactNode }) {
+/** Plain-text children are translated here, so page messages (?msg=) and module errors need no t() at the call. */
+export async function Banner({ kind = "info", children }: { kind?: "info" | "error" | "ok" | "warn"; children: ReactNode }) {
+  const t = await getT();
   const [style, Icon] = {
     info: ["", Info],
     error: ["border-red-200 bg-red-50 text-red-800 [&>svg]:text-red-600", CircleAlert],
@@ -117,7 +124,7 @@ export function Banner({ kind = "info", children }: { kind?: "info" | "error" | 
   return (
     <Alert role={kind === "error" ? "alert" : "status"} className={style}>
       <Icon aria-hidden="true" />
-      <AlertDescription className="text-inherit">{children}</AlertDescription>
+      <AlertDescription className="text-inherit">{typeof children === "string" ? t(children) : children}</AlertDescription>
     </Alert>
   );
 }
@@ -129,23 +136,24 @@ export function Shell({ children }: { children: ReactNode }) {
 export type Crumb = { label: string; href?: string };
 
 /** Breadcrumbs, the page title, a line of context and the page's actions. */
-export function PageHead({ title, sub, crumbs, children }: { title: ReactNode; sub?: ReactNode; crumbs?: Crumb[]; children?: ReactNode }) {
+export async function PageHead({ title, sub, crumbs, children }: { title: ReactNode; sub?: ReactNode; crumbs?: Crumb[]; children?: ReactNode }) {
+  const t = await getT();
   return (
     <div className="flex flex-col gap-2">
       {crumbs && crumbs.length > 0 && (
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+        <nav aria-label={t("Breadcrumb")} className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center gap-1">
               {i > 0 && <ChevronRight size={14} aria-hidden="true" className="text-zinc-300" />}
-              {c.href ? <Link href={c.href} className="text-muted-foreground no-underline hover:text-foreground">{c.label}</Link> : <span className="text-foreground">{c.label}</span>}
+              {c.href ? <Link href={c.href} className="text-muted-foreground no-underline hover:text-foreground">{t(c.label)}</Link> : <span className="text-foreground">{t(c.label)}</span>}
             </span>
           ))}
         </nav>
       )}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl leading-tight font-semibold tracking-tight">{title}</h1>
-          {sub && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{sub}</p>}
+          <h1 className="text-2xl leading-tight font-semibold tracking-tight">{typeof title === "string" ? t(title) : title}</h1>
+          {sub && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{typeof sub === "string" ? t(sub) : sub}</p>}
         </div>
         {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
       </div>
@@ -154,26 +162,28 @@ export function PageHead({ title, sub, crumbs, children }: { title: ReactNode; s
 }
 
 /** Nothing to show: an icon, one line on why, and what to do. */
-export function EmptyState({ icon: Icon = Inbox, title, children }: { icon?: typeof Inbox; title: string; children?: ReactNode }) {
+export async function EmptyState({ icon: Icon = Inbox, title, children }: { icon?: typeof Inbox; title: string; children?: ReactNode }) {
+  const t = await getT();
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
       <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"><Icon size={20} aria-hidden="true" /></span>
-      <div className="text-[13px] font-semibold text-foreground">{title}</div>
-      {children && <div className="max-w-md text-[13px] text-muted-foreground">{children}</div>}
+      <div className="text-[13px] font-semibold text-foreground">{t(title)}</div>
+      {children && <div className="max-w-md text-[13px] text-muted-foreground">{typeof children === "string" ? t(children) : children}</div>}
     </div>
   );
 }
 
-/** Tabs as links, in the shadcn TabsList look. A count shows only above zero. */
-export function Tabs({ items, label }: { items: { href: string; label: string; active: boolean; count?: number }[]; label: string }) {
+/** Tabs as links, in the shadcn TabsList look. A count shows only above zero. Labels are translated here. */
+export async function Tabs({ items, label }: { items: { href: string; label: string; active: boolean; count?: number }[]; label: string }) {
+  const tr = await getT();
   return (
-    <nav aria-label={label} className="max-w-full overflow-x-auto [scrollbar-width:none]">
+    <nav aria-label={tr(label)} className="max-w-full overflow-x-auto [scrollbar-width:none]">
       <div className="inline-flex h-9 w-max items-center rounded-lg bg-muted p-[3px] text-muted-foreground">
         {items.map((t) => (
           <Link key={t.href} href={t.href} aria-current={t.active ? "page" : undefined}
             className={cn("inline-flex h-[calc(100%-1px)] items-center gap-1.5 rounded-md border border-transparent px-3 text-sm font-medium whitespace-nowrap no-underline transition-[color,box-shadow] hover:no-underline",
               t.active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-            {t.label}
+            {tr(t.label)}
             {t.count ? (
               <span className={cn("rounded-md px-1.5 font-mono text-[11px] tabular-nums", t.active ? "bg-tint text-tint-foreground" : "bg-background/70 text-foreground/70")}>
                 {t.count > 999 ? "999+" : t.count}
@@ -196,7 +206,8 @@ export function paging(sp: { page?: string; size?: string }) {
 }
 
 /** Rows-per-page (10/20/50) and previous/next, keeping the page's other filters in the link. */
-export function Pager({ total, page, size, base }: { total: number; page: number; size: number; base: Record<string, string | undefined> }) {
+export async function Pager({ total, page, size, base }: { total: number; page: number; size: number; base: Record<string, string | undefined> }) {
+  const t = await getT();
   const pages = Math.max(1, Math.ceil(total / size));
   const href = (p: number, s = size) => {
     const q = new URLSearchParams(Object.entries({ ...base, page: String(p), size: String(s) }).filter(([, v]) => v) as [string, string][]);
@@ -207,7 +218,7 @@ export function Pager({ total, page, size, base }: { total: number; page: number
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 text-sm text-muted-foreground">
       <div className="flex items-center gap-2">
-        Rows per page
+        {t("Rows per page")}
         {PAGE_SIZES.map((s) => (
           <Link key={s} href={href(1, s)} aria-current={s === size ? "true" : undefined}
             className={cn("inline-flex h-7 min-w-7 items-center justify-center rounded-md border px-1.5 font-mono text-[13px] no-underline hover:no-underline",
@@ -217,9 +228,9 @@ export function Pager({ total, page, size, base }: { total: number; page: number
         ))}
       </div>
       <div className="flex items-center gap-3">
-        <span className="font-mono">{from}–{to} of {total}</span>
-        {page > 1 ? <Link href={href(page - 1)} className="btn h-8 px-3">Previous</Link> : <span className="btn h-8 px-3 opacity-50">Previous</span>}
-        {page < pages ? <Link href={href(page + 1)} className="btn h-8 px-3">Next</Link> : <span className="btn h-8 px-3 opacity-50">Next</span>}
+        <span className="font-mono">{from}–{to} {t("of")} {total}</span>
+        {page > 1 ? <Link href={href(page - 1)} className="btn h-8 px-3">{t("Previous")}</Link> : <span className="btn h-8 px-3 opacity-50">{t("Previous")}</span>}
+        {page < pages ? <Link href={href(page + 1)} className="btn h-8 px-3">{t("Next")}</Link> : <span className="btn h-8 px-3 opacity-50">{t("Next")}</span>}
       </div>
     </div>
   );

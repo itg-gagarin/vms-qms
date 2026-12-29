@@ -8,6 +8,7 @@ import { hasRole } from "@/platform/access";
 import { countMrreg, searchMrreg } from "@/modules/ncf";
 import { fmtDate } from "@/platform/util";
 import { createDraftAction } from "../actions";
+import { getT } from "@/platform/i18n-server";
 
 type Row = Awaited<ReturnType<typeof searchMrreg>>[number];
 
@@ -15,6 +16,7 @@ const qtyFmt = (n: number | null | undefined) => (n === null || n === undefined 
 
 // Open goods receipts only: a receipt with an NCF, or cancelled in SAP, is not listed (see ncf.receiptWhere).
 export default async function NewNcf({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; size?: string }> }) {
+  const t = await getT();
   const user = await requireUser();
   if (!hasRole(user, "QC_INSPECTOR")) redirect("/ncf");
   const sp = await searchParams;
@@ -25,24 +27,24 @@ export default async function NewNcf({ searchParams }: { searchParams: Promise<{
 
   return (
     <Shell>
-      <PageHead title="SAP Goods Receipt" crumbs={[{ label: "NCF Management", href: "/ncf" }, { label: "SAP Goods Receipt" }]}
-        sub="Open goods receipts (MRReg) from SAP. Raise an NCF from a receipt; once it has one it leaves this list." />
+      <PageHead title={t("SAP Goods Receipt")} crumbs={[{ label: t("NCF Management"), href: "/ncf" }, { label: t("SAP Goods Receipt") }]}
+        sub={t("Open goods receipts (MRReg) from SAP. Raise an NCF from a receipt; once it has one it leaves this list.")} />
       <TableCard
         toolbar={
           <form className="flex w-full flex-wrap items-center gap-2" role="search">
             <div className="relative min-w-0 flex-[1_1_260px] sm:max-w-md">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/70" aria-hidden="true" />
-              <label htmlFor="q" className="sr-only">Search receipts</label>
-              <input id="q" name="q" defaultValue={q} className="input h-9 pl-9 md:h-9" placeholder="MRReg, vendor, vendor code, PO, item, SJ" enterKeyHint="search" />
+              <label htmlFor="q" className="sr-only">{t("Search receipts")}</label>
+              <input id="q" name="q" defaultValue={q} className="input h-9 pl-9 md:h-9" placeholder={t("MRReg, vendor, vendor code, PO, item, SJ")} enterKeyHint="search" />
             </div>
-            <button className="btn h-9 md:h-9">Search</button>
-            <span className="ml-auto text-[13px] text-muted-foreground"><span className="num text-foreground">{total.toLocaleString("id-ID")}</span> open receipt{total === 1 ? "" : "s"}</span>
+            <button className="btn h-9 md:h-9">{t("Search")}</button>
+            <span className="ml-auto text-[13px] text-muted-foreground">{t(total === 1 ? "{n} open receipt" : "{n} open receipts", { n: total.toLocaleString("id-ID") })}</span>
           </form>
         }
         footer={<Pager total={total} page={page} size={size} base={{ q: q || undefined }} />}>
         {rows.length === 0 && (
-          <EmptyState icon={ClipboardCheck} title={q ? "No open receipt matches" : "No open goods receipt"}>
-            Receipts that already have an NCF, or were cancelled in SAP, are not listed.
+          <EmptyState icon={ClipboardCheck} title={q ? t("No open receipt matches") : t("No open goods receipt")}>
+            {t("Receipts that already have an NCF, or were cancelled in SAP, are not listed.")}
           </EmptyState>
         )}
         {/* Phones: one card per receipt */}
@@ -59,9 +61,9 @@ export default async function NewNcf({ searchParams }: { searchParams: Promise<{
                 </div>
                 <Items r={r} />
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px]">
-                  <dt className="text-muted-foreground">No. PO</dt><dd className="num min-w-0 break-all"><Pos r={r} /></dd>
-                  <dt className="text-muted-foreground">No. SJ</dt><dd className="num min-w-0 break-all"><Sj sj={r.sj_no} /> · {fmtDate(r.sj_date)}</dd>
-                  <dt className="text-muted-foreground">Qty Reg</dt><dd className="num">{qtyFmt(r.qty_reg)}</dd>
+                  <dt className="text-muted-foreground">{t("No. PO")}</dt><dd className="num min-w-0 break-all"><Pos r={r} /></dd>
+                  <dt className="text-muted-foreground">{t("No. SJ")}</dt><dd className="num min-w-0 break-all"><Sj sj={r.sj_no} /> · {fmtDate(r.sj_date)}</dd>
+                  <dt className="text-muted-foreground">{t("Qty Reg")}</dt><dd className="num">{qtyFmt(r.qty_reg)}</dd>
                 </dl>
                 <div><Act r={r} full /></div>
               </li>
@@ -73,13 +75,13 @@ export default async function NewNcf({ searchParams }: { searchParams: Promise<{
           <table className="table w-full max-md:hidden">
             <thead>
               <tr>
-                <th scope="col" title="No. MRReg and Registration Date">MRReg</th>
-                <th scope="col">Vendor</th>
-                <th scope="col">Item</th>
-                <th scope="col">PO</th>
-                <th scope="col" className="text-right" title="Qty Reg">Qty</th>
-                <th scope="col">Surat Jalan</th>
-                <th scope="col"><span className="sr-only">Action</span></th>
+                <th scope="col" title={t("No. MRReg and Registration Date")}>{t("MRReg")}</th>
+                <th scope="col">{t("Vendor")}</th>
+                <th scope="col">{t("Item")}</th>
+                <th scope="col">{t("PO")}</th>
+                <th scope="col" className="text-right" title={t("Qty Reg")}>{t("Qty")}</th>
+                <th scope="col">{t("Surat Jalan")}</th>
+                <th scope="col"><span className="sr-only">{t("Action")}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -87,7 +89,7 @@ export default async function NewNcf({ searchParams }: { searchParams: Promise<{
                 <tr key={r.id} className="hover:bg-muted/50">
                   <td>
                     <div className="num font-semibold">{r.mrreg_no}</div>
-                    <div className="num text-[12px] text-muted-foreground" title="Registration Date (Tanggal Masuk)">{fmtDate(r.receipt_date)}</div>
+                    <div className="num text-[12px] text-muted-foreground" title={t("Registration Date (Tanggal Masuk)")}>{fmtDate(r.receipt_date)}</div>
                   </td>
                   <td>
                     <div className="max-w-[170px] truncate font-medium 2xl:max-w-[240px]" title={r.supplier_name}>{r.supplier_name}</div>
@@ -98,7 +100,7 @@ export default async function NewNcf({ searchParams }: { searchParams: Promise<{
                   <td className="num text-right">{qtyFmt(r.qty_reg)}</td>
                   <td>
                     <div className="num"><Sj sj={r.sj_no} /></div>
-                    <div className="num text-[12px] text-muted-foreground" title="Tanggal Surat Jalan">{fmtDate(r.sj_date)}</div>
+                    <div className="num text-[12px] text-muted-foreground" title={t("Tanggal Surat Jalan")}>{fmtDate(r.sj_date)}</div>
                   </td>
                   <td className="text-right"><Act r={r} /></td>
                 </tr>
@@ -112,15 +114,16 @@ export default async function NewNcf({ searchParams }: { searchParams: Promise<{
 }
 
 /** The receipt's items: the first one in full, the rest folded behind "+N more". */
-function Items({ r }: { r: Row }) {
+async function Items({ r }: { r: Row }) {
+  const t = await getT();
   const [first, ...rest] = r.items;
   if (!first) return <span className="text-muted-foreground">–</span>;
   const line = (i: Row["items"][number]) => (
     <>
       <div className="truncate text-[13px] font-medium" title={i.item_name}>{i.item_name}</div>
       <div className="num truncate text-[11px] text-muted-foreground">
-        {i.item_code}{i.item_group && <span className="font-sans"> · {i.item_group}</span>} · reg {qtyFmt(i.qty_reg)}
-        {i.qty_po !== null && <> / PO {qtyFmt(i.qty_po)}</>}
+        {i.item_code}{i.item_group && <span className="font-sans"> · {i.item_group}</span>} · {t("reg {qty}", { qty: qtyFmt(i.qty_reg) })}
+        {i.qty_po !== null && <> / {t("PO {qty}", { qty: qtyFmt(i.qty_po) })}</>}
       </div>
     </>
   );
@@ -129,7 +132,7 @@ function Items({ r }: { r: Row }) {
       {line(first)}
       {rest.length > 0 && (
         <details className="mt-1 [&_summary::-webkit-details-marker]:hidden">
-          <summary className="cursor-pointer list-none text-[12px] font-medium text-tint-foreground hover:underline">+{rest.length} more item{rest.length > 1 ? "s" : ""}</summary>
+          <summary className="cursor-pointer list-none text-[12px] font-medium text-tint-foreground hover:underline">{t(rest.length > 1 ? "+{n} more items" : "+{n} more item", { n: rest.length })}</summary>
           <div className="mt-1 flex flex-col gap-1.5 border-l border-border pl-2">
             {rest.map((i, k) => <div key={k}>{line(i)}</div>)}
           </div>
@@ -139,27 +142,30 @@ function Items({ r }: { r: Row }) {
   );
 }
 
-function Sj({ sj }: { sj: string }) {
+async function Sj({ sj }: { sj: string }) {
+  const t = await getT();
   return sj.startsWith("?") ? (
-    <span title="Excel turned this SJ number into a date in the SAP export">{sj.slice(1)} <span className="font-sans text-[12px] text-status-amber">(check SJ)</span></span>
+    <span title={t("Excel turned this SJ number into a date in the SAP export")}>{sj.slice(1)} <span className="font-sans text-[12px] text-status-amber">{t("(check SJ)")}</span></span>
   ) : <>{sj}</>;
 }
 
-function Pos({ r }: { r: Row }) {
+async function Pos({ r }: { r: Row }) {
+  const t = await getT();
   return (
     <>
       {r.pos.map((p) => <div key={p.id}>{p.po_no}</div>)}
       {r.pos.length === 0 && "–"}
-      {r.pos.length > 1 && <div className="font-sans text-[11px] text-muted-foreground">{r.pos.length} POs: choose in the draft</div>}
+      {r.pos.length > 1 && <div className="font-sans text-[11px] text-muted-foreground">{r.pos.length} {t("POs: choose in the draft")}</div>}
     </>
   );
 }
 
-function Act({ r, full }: { r: Row; full?: boolean }) {
+async function Act({ r, full }: { r: Row; full?: boolean }) {
+  const t = await getT();
   return (
     <ActionForm action={createDraftAction}>
       <input type="hidden" name="mrreg_id" value={r.id} />
-      <Submit className={`btn whitespace-nowrap ${full ? "h-11 w-full" : "h-8 px-3 md:h-8"}`}>Create NCF</Submit>
+      <Submit className={`btn whitespace-nowrap ${full ? "h-11 w-full" : "h-8 px-3 md:h-8"}`}>{t("Create NCF")}</Submit>
     </ActionForm>
   );
 }

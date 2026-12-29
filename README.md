@@ -37,6 +37,10 @@ fallback) with Geist Mono for codes in `src/app/layout.tsx`, components in `src/
 NCF; near-black for saving inside a card; outline for the rest; badges only for states; Lucide icons; tables with a
 frozen header and 10/20/50 paging. The printed form keeps the paper layout.
 
+**Language:** Bahasa Indonesia by default, English on request, per person (account menu, or ID | EN on the sign-in page).
+Text is written in English in `t()` and translated from `src/platform/i18n-id.ts`; `npx tsx scripts/i18n-keys.mts --missing`
+lists text without Bahasa. Paper-form field names, the printed form and the QR pages stay Indonesian.
+
 ## Stack
 
 Next.js 16 (App Router, Server Actions) · TypeScript · PostgreSQL 15+ (plain SQL migrations, `pg`) · Tailwind CSS 4.
@@ -64,7 +68,7 @@ curl -X POST -H "x-job-secret: $JOB_SECRET" https://<app>/api/jobs/reminders
 ## Tests
 
 ```bash
-npm test                    # 38 tests against a real PostgreSQL test database (TEST_DATABASE_URL)
+npm test                    # 60 tests against a real PostgreSQL test database (TEST_DATABASE_URL)
 python3 tests/e2e_browser.py   # whole flow in Chrome, every role, with screenshots (app running on :3000)
 npm run typecheck && npx eslint src scripts tests
 ```

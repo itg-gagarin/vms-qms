@@ -9,6 +9,7 @@ import { visibleStatuses } from "@/modules/ncf/visibility";
 import { isNcfStatus, STATUS_LABEL, type NcfStatus } from "@/modules/ncf/labels";
 import { countNcf, listNcf } from "@/modules/ncf";
 import { fmtDate } from "@/platform/util";
+import { getT } from "@/platform/i18n-server";
 
 // Worklist tabs. A tab shows only if the user may see at least one of its statuses (STATUSES_BY_ROLE in modules/ncf/visibility.ts).
 const TABS: { key: string; label: string; role: Role[] | null; statuses: NcfStatus[] | null }[] = [
@@ -22,6 +23,7 @@ const TABS: { key: string; label: string; role: Role[] | null; statuses: NcfStat
 ];
 
 export default async function NcfList({ searchParams }: { searchParams: Promise<{ tab?: string; status?: string; page?: string; size?: string; q?: string; focus?: string }> }) {
+  const t = await getT();
   const user = await requireUser();
   const seen = visibleStatuses(user);
   const tabs = TABS.filter((t) => (!t.role || hasRole(user, t.role)) && (!t.statuses || t.statuses.some((x) => seen.includes(x))));
@@ -44,12 +46,12 @@ export default async function NcfList({ searchParams }: { searchParams: Promise<
 
   return (
     <Shell>
-      <PageHead title={title} crumbs={[{ label: "NCF Management", href: "/ncf" }, { label: status ? STATUS_LABEL[status] : "Worklist" }]}
-        sub="Penyimpangan barang datang, dari pemeriksaan QC sampai balasan supplier.">
-        {hasRole(user, "QC_INSPECTOR") && <Link href="/ncf/new" className="btn btn-advance"><Plus size={16} aria-hidden="true" /> New NCF</Link>}
+      <PageHead title={title} crumbs={[{ label: t("NCF Management"), href: "/ncf" }, { label: status ? STATUS_LABEL[status] : "Worklist" }]}
+        sub={t("Penyimpangan barang datang, dari pemeriksaan QC sampai balasan supplier.")}>
+        {hasRole(user, "QC_INSPECTOR") && <Link href="/ncf/new" className="btn btn-advance"><Plus size={16} aria-hidden="true" /> {t("New NCF")}</Link>}
       </PageHead>
       {!status && (
-        <Tabs label="Worklist" items={tabs.map((t, i) => ({ href: qs({ tab: t.key }), label: t.label, active: t.key === tab, count: t.key === "all" ? undefined : (tabCounts[i] as number) }))} />
+        <Tabs label={t("Worklist")} items={tabs.map((t, i) => ({ href: qs({ tab: t.key }), label: t.label, active: t.key === tab, count: t.key === "all" ? undefined : (tabCounts[i] as number) }))} />
       )}
       <TableCard
         toolbar={
@@ -59,18 +61,18 @@ export default async function NcfList({ searchParams }: { searchParams: Promise<
               {!status && tab !== "all" && <input type="hidden" name="tab" value={tab} />}
               <div className="relative min-w-0 max-w-sm flex-1">
                 <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/70" aria-hidden="true" />
-                <label htmlFor="q" className="sr-only">Search</label>
-                <input id="q" name="q" defaultValue={term} autoFocus={sp.focus === "search"} placeholder="No. Komplain, supplier, PO, MRReg" enterKeyHint="search" className="input h-9 pl-9 md:h-9" />
+                <label htmlFor="q" className="sr-only">{t("Search")}</label>
+                <input id="q" name="q" defaultValue={term} autoFocus={sp.focus === "search"} placeholder={t("No. Komplain, supplier, PO, MRReg")} enterKeyHint="search" className="input h-9 pl-9 md:h-9" />
               </div>
-              {term && <Link href={qs({ q: undefined, tab: status ? undefined : tab, status })} className="btn h-9 px-2.5 md:h-9" aria-label="Clear search"><X size={15} aria-hidden="true" /></Link>}
+              {term && <Link href={qs({ q: undefined, tab: status ? undefined : tab, status })} className="btn h-9 px-2.5 md:h-9" aria-label={t("Clear search")}><X size={15} aria-hidden="true" /></Link>}
             </form>
-            <span className="ml-auto text-[13px] text-muted-foreground"><span className="num text-foreground">{total}</span> NCF{total === 1 ? "" : "s"}{term && <> matching &ldquo;{term}&rdquo;</>}</span>
+            <span className="ml-auto text-[13px] text-muted-foreground">{t(total === 1 ? "{n} NCF" : "{n} NCFs", { n: total })}{term && <> {t("matching “{term}”", { term })}</>}</span>
           </>
         }
         footer={<Pager total={total} page={page} size={size} base={{ tab: status ? undefined : tab, status, q: term || undefined }} />}>
         {rows.length === 0 && (
-          <EmptyState icon={FileWarning} title={term ? "No NCF matches the search" : "Nothing waits for you here"}>
-            {term ? "Try the No. Komplain, a supplier name or vendor code, a PO or an MRReg number." : "NCFs at this stage for your department appear here."}
+          <EmptyState icon={FileWarning} title={term ? t("No NCF matches the search") : t("Nothing waits for you here")}>
+            {term ? t("Try the No. Komplain, a supplier name or vendor code, a PO or an MRReg number.") : t("NCFs at this stage for your department appear here.")}
           </EmptyState>
         )}
         {/* Phones: each NCF is one tappable card */}
@@ -96,14 +98,14 @@ export default async function NcfList({ searchParams }: { searchParams: Promise<
           <table className="table w-full max-md:hidden">
             <thead>
               <tr>
-                <th scope="col">No. Komplain</th>
-                <th scope="col">Supplier</th>
-                <th scope="col">No. PO</th>
-                <th scope="col">Business Unit</th>
-                <th scope="col">Tanggal Masuk</th>
-                <th scope="col" className="text-right">Items</th>
-                <th scope="col" className="text-right">Cacat</th>
-                <th scope="col">Status</th>
+                <th scope="col">{t("No. Komplain")}</th>
+                <th scope="col">{t("Supplier")}</th>
+                <th scope="col">{t("No. PO")}</th>
+                <th scope="col">{t("Business Unit")}</th>
+                <th scope="col">{t("Tanggal Masuk")}</th>
+                <th scope="col" className="text-right">{t("Items")}</th>
+                <th scope="col" className="text-right">{t("Cacat")}</th>
+                <th scope="col">{t("Status")}</th>
               </tr>
             </thead>
             <tbody>

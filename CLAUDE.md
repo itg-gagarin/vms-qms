@@ -38,8 +38,13 @@ about. `scripts/reset.ts` drops the `public` schema.
   receives as untrusted. `src/app/api/v1` is read-only and needs a Read API key (`src/platform/api-keys.ts`, data in `src/modules/ncf/api.ts`); it never writes.
   `src/app/api/import` is the only write API: the SAP feed from n8n, Import keys only (`src/modules/ncf/sap-feed.ts`,
   `integrations/n8n/README.md`). A key has one scope; never let a Read key write or an Import key read.
-- Form fields and the printed form are Indonesian, matching the paper form (FR/IG/ALL/QA/QUAC/001 Rev.01, `FORM_CODE` in `labels.ts`); app chrome and
-  status names are English. Shared labels live in `src/modules/ncf/labels.ts` (no database imports there; client code uses it).
+- Form fields and the printed form are Indonesian, matching the paper form (FR/IG/ALL/QA/QUAC/001 Rev.01, `FORM_CODE` in `labels.ts`), in both
+  languages. Shared labels live in `src/modules/ncf/labels.ts` (no database imports there; client code uses it).
+- The rest of the app is in Bahasa Indonesia (default) or English, chosen per person (`app_user.locale`, the account menu or the
+  sign-in page). Write app text in English inside `t()` (`getT()` on the server, `useT()` in client code) and add its Bahasa to
+  `src/platform/i18n-id.ts`; `npx tsx scripts/i18n-keys.mts --missing` lists what is missing and `tests/i18n.test.mts` fails on it.
+  Modules keep English messages (AppError, notification titles); `t()` matches them against `{placeholder}` keys. Write whole
+  sentences with placeholders, never fragments glued around values. The printed form and the public `/v` pages stay Indonesian only.
 - Times are shown in WIB (UTC+7); supplier response time is counted in working days from `calendar_day`.
 - Receipts follow the SAP MRReg export (`scripts/import-mrreg.ts`): 9-digit MRReg and PO, vendor codes, item groups,
   SAP status and its dates. Demo data uses the same shapes with made-up suppliers; never real export rows.

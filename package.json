@@ -15,7 +15,7 @@
     "test": "tsx --test --test-concurrency=1 tests/*.test.mts",
     "typecheck": "next typegen && tsc --noEmit",
     "import:mrreg": "tsx --env-file=.env.local scripts/import-mrreg.ts",
-    "vercel-build": "tsx scripts/migrate.ts && tsx scripts/seed.ts && next build"
+    "vercel-build": "tsx scripts/migrate.ts && tsx scripts/seed.ts && { [ \"$UAT_PREP\" != 1 ] || tsx scripts/uat-prep.ts; } && next build"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",

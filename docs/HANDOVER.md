@@ -51,6 +51,23 @@ The e2e script needs the app running on port 3000 against a freshly migrated and
 
 ## Environments and releases
 
+**Production is the office server** (owner's decision, 29 Dec 2026): https://vms-ncf.integragroup-indonesia.com,
+deployed by the owner from GitLab `main` (`sayyid/vms-ncf`). What it needs:
+
+- `APP_URL=https://vms-ncf.integragroup-indonesia.com`. QR codes are built from it; without it they point at
+  `localhost:3000`. Check: the address under a printed QR starts with that URL.
+- The name resolves only on the office network (no public DNS record, checked 29 Dec 2026), so suppliers cannot open
+  its QR codes. To change that, IT publishes a public record and opens only `/v/` and `/_next/` to the internet.
+- SAP receipts: the server pulls them itself every 30 minutes (`src/instrumentation-node.ts`, `SAP_FEED_*` set);
+  no n8n trigger is needed. Reminders are not scheduled inside the app: call `POST /api/jobs/reminders` with
+  `x-job-secret` once a day at 08:00 WIB (n8n Schedule node, or cron on the server), see "Daily reminders".
+- Files in RustFS (`S3_ENDPOINT`, `S3_BUCKET`, keys); see the environment variables above.
+
+The Vercel production below (`integra-qms.vercel.app`) is the previous host. It keeps the NCFs made there and the
+QR codes it printed point to it, so keep it running until those are closed. Staging stays on Vercel.
+
+### Vercel (staging, and the previous production)
+
 The platform runs on **Vercel** (team `gagarin`, project `integra-qms`, Hobby plan), in Singapore (`sin1`), with the
 databases on Neon (Singapore). Railway, the previous host, is stopped (all deployments removed, 12 Dec 2026).
 
@@ -125,10 +142,11 @@ real supplier data: never commit `*.xlsx` and never use real rows as demo data.
 
 ## Daily reminders
 
-Vercel Cron runs it once a day (08:00 WIB, `vercel.json`). Any other scheduler can call it too:
+On Vercel, Vercel Cron runs it once a day (08:00 WIB, `vercel.json`). The office server has no built-in schedule for
+it: call it once a day at 08:00 WIB from n8n or cron:
 
 ```bash
-curl -X POST -H "x-job-secret: $JOB_SECRET" https://integra-qms.vercel.app/api/jobs/reminders
+curl -X POST -H "x-job-secret: $JOB_SECRET" https://vms-ncf.integragroup-indonesia.com/api/jobs/reminders
 ```
 
 It reminds Purchasing about NCFs whose supplier reply is overdue, following the window and maximum in Master

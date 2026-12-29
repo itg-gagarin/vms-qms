@@ -10,7 +10,10 @@ Pull (in use):  QMS ──GET, X-API-KEY──▶ n8n webhook ──▶ SAP B1 q
 Push (ready):   n8n ──POST, Import key──▶ /api/import/sap/mrreg
 ```
 
-## The 30-minute trigger (Vercel Hobby runs its own scheduler only once a day)
+## The 30-minute trigger (Vercel only)
+
+The office server (production since 29 Dec 2026) pulls SAP itself every 30 minutes and needs no trigger. This
+workflow is only for the Vercel copy; switch it off when the Vercel production is retired.
 
 Import `integrations/n8n/qms-sap-pull-trigger.json` in n8n (Workflows → Import from file). It has two nodes: a
 Schedule (every 30 minutes, Monday to Saturday, 06:00–21:00, time zone Asia/Jakarta) and an HTTP Request

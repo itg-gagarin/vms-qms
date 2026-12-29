@@ -77,14 +77,17 @@ about. `scripts/reset.ts` drops the `public` schema.
 - Forms go through `ActionForm`, which checks fields itself (`noValidate`): no browser validation bubbles.
 - `deploymentId` comes from `.deployment-id`, written by the Docker build, so open tabs reload after a deploy instead
   of failing with "Failed to find Server Action".
-- Hosting is Vercel (project `integra-qms`, Singapore); Railway is stopped. Name the target on every
-  deploy (`vercel deploy --target=preview`, then `--prod`): a plain `vercel deploy` goes to production. Files go to
-  private Vercel Blob through browser uploads (`/api/files/upload`, `src/platform/files.ts`); no local disk on Vercel.
-  On-prem, `S3_ENDPOINT` puts files in an S3-compatible bucket (RustFS on the office network) instead of `STORAGE_DIR`.
+- Production is the office server, https://vms-ncf.integragroup-indonesia.com (owner's decision, 29 Dec 2026), run by
+  the owner from GitLab `main`. Its DNS is internal only, so its QR codes open only on the office network until IT
+  publishes `/v`. It needs `APP_URL` set to that address (QR codes are built from it); it pulls SAP itself every 30 min.
+  Staging stays on Vercel (project `integra-qms`, Singapore): always `vercel deploy --target=preview`, since a plain
+  `vercel deploy` goes to Vercel production. Vercel production (`integra-qms.vercel.app`) is the previous host and
+  keeps the records made there; ask before deploying to it. On Vercel, files go to private Blob through browser uploads
+  (`/api/files/upload`, `src/platform/files.ts`); on the office server, `S3_ENDPOINT` puts them in RustFS.
   Each `file_object.storage_key` says where its bytes are (`ab/<hash>`, `s3:…`, `blob:…`); never rewrite `sha256`
   when moving files: signed NCF snapshots include the evidence hashes.
-- Releases go to the `staging` environment first; QA checks there before the same commit goes to `production`
-  (docs/HANDOVER.md, "Environments and releases"). Never point staging at `qms_prod`; staging carries
+- Releases go to the `staging` environment first; QA checks there before the same commit goes to production, the
+  office server through GitLab (docs/HANDOVER.md, "Environments and releases"). Never point staging at `qms_prod`; staging carries
   `APP_ENV=staging` (banner, amber logo, tab title, print watermark: `src/platform/environment.ts`), production never does.
 - GitLab (`gitlab.integragroup-indonesia.com/sayyid/vms-ncf`) mirrors `main` and is reachable only from the office
   network, so the owner pushes it from their PC. After every push to GitHub `main` (a merged PR), give them this

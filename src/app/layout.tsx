@@ -15,13 +15,22 @@ const sans = Plus_Jakarta_Sans({
 });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
-const TITLE = "VMS · NCF – Integra Group";
+const TITLE = "ITG Digital NCF";
 
 /** On staging every tab title starts with [STAGING]; page titles use the template too. */
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
   const prefix = isStaging() ? "[STAGING] " : "";
-  return { title: { default: prefix + TITLE, template: `${prefix}%s` }, description: "Non Conformity Form, QMS to VMS" };
+  // Tab icon: ITG in INTEC green; amber on staging, like the staging logo (public/icons).
+  const icon = isStaging() ? "staging" : "prod";
+  return {
+    title: { default: prefix + TITLE, template: `${prefix}%s` },
+    description: "ITG Digital NCF: Non Conformity Forms for Integra Group",
+    icons: {
+      icon: [{ url: `/icons/itg-${icon}-32.png`, sizes: "32x32", type: "image/png" }, { url: `/icons/itg-${icon}-512.png`, sizes: "512x512", type: "image/png" }],
+      apple: `/icons/itg-${icon}-180.png`,
+    },
+  };
 }
 
 // viewport-fit=cover lets the phone action bar sit above the iPhone home indicator (env(safe-area-inset-bottom)).

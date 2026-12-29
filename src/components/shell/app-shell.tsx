@@ -50,15 +50,15 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 /** On staging the mark turns amber and says so, in the full sidebar, the icon rail and the phone header. */
 function Logo({ compact, staging }: { compact?: boolean; staging?: boolean }) {
   return (
-    <Link href="/home" className="flex min-w-0 items-center gap-2 text-foreground no-underline hover:no-underline" title={staging ? "Integra Group · STAGING" : "Integra Group · VMS"}>
+    <Link href="/home" className="flex min-w-0 items-center gap-2 text-foreground no-underline hover:no-underline" title={staging ? "ITG Digital NCF · STAGING" : "ITG Digital NCF"}>
       <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold",
-        staging ? "bg-amber-400 text-amber-950 ring-2 ring-amber-200" : "bg-primary text-primary-foreground")} aria-hidden="true">IG</span>
+        staging ? "bg-amber-400 text-amber-950 ring-2 ring-amber-200" : "bg-primary text-primary-foreground")} aria-hidden="true">ITG</span>
       {!compact && (
         <span className="grid min-w-0 flex-1 text-left leading-tight">
           <span className="truncate text-sm font-semibold">Integra Group</span>
           {staging
             ? <span className="w-fit rounded-sm bg-amber-100 px-1.5 text-[11px] font-semibold tracking-wide text-amber-800">STAGING · QA</span>
-            : <span className="truncate text-xs text-muted-foreground">VMS · Quality</span>}
+            : <span className="truncate text-xs text-muted-foreground">Digital NCF</span>}
         </span>
       )}
     </Link>

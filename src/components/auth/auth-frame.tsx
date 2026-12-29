@@ -14,7 +14,7 @@ export function AuthFrame({ title, description, children, footer }: { title: str
         <section className="flex flex-col px-5 py-6 md:px-12 md:py-10">
           <div className="flex items-center gap-3">
             <Image src={logo} alt="Integra Group" className="h-7 w-auto" priority />
-            <span className="border-l pl-3 text-xs leading-tight text-muted-foreground">Vendor Management<br />System</span>
+            <span className="border-l pl-3 text-sm font-medium leading-tight text-muted-foreground">Digital NCF</span>
           </div>
           <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
             <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>

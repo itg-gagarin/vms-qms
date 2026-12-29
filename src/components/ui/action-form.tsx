@@ -2,6 +2,8 @@
 
 import { CircleAlert } from "lucide-react";
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useT } from "@/components/i18n";
+import type { T } from "@/platform/i18n";
 
 export type ActionState = {
   error?: string;
@@ -36,17 +38,17 @@ function fieldName(el: Field) {
 }
 
 /** Our own wording for what is wrong with a field (the browser's bubbles are not shown). */
-function problem(el: Field) {
+function problem(el: Field, t: T) {
   const v = el.validity;
-  if (v.valueMissing) return el instanceof HTMLSelectElement ? "choose one" : "required";
-  if (v.typeMismatch) return el.type === "email" ? "enter a valid email address" : "check the format";
-  if (v.tooShort) return `at least ${(el as HTMLInputElement).minLength} characters`;
-  if (v.tooLong) return `at most ${(el as HTMLInputElement).maxLength} characters`;
-  if (v.rangeUnderflow) return `at least ${(el as HTMLInputElement).min}`;
-  if (v.rangeOverflow) return `at most ${(el as HTMLInputElement).max}`;
-  if (v.stepMismatch || v.badInput) return "enter a valid number";
-  if (v.patternMismatch) return "check the format";
-  return "check this value";
+  if (v.valueMissing) return t(el instanceof HTMLSelectElement ? "choose one" : "required");
+  if (v.typeMismatch) return t(el.type === "email" ? "enter a valid email address" : "check the format");
+  if (v.tooShort) return t("at least {n} characters", { n: (el as HTMLInputElement).minLength });
+  if (v.tooLong) return t("at most {n} characters", { n: (el as HTMLInputElement).maxLength });
+  if (v.rangeUnderflow) return t("at least {n}", { n: (el as HTMLInputElement).min });
+  if (v.rangeOverflow) return t("at most {n}", { n: (el as HTMLInputElement).max });
+  if (v.stepMismatch || v.badInput) return t("enter a valid number");
+  if (v.patternMismatch) return t("check the format");
+  return t("check this value");
 }
 
 /**
@@ -69,6 +71,7 @@ export function ActionForm({
   /** Called once each time the action succeeds (e.g. a modal closes itself). */
   onOk?: () => void;
 }) {
+  const t = useT();
   const [state, formAction, acting] = useActionState(action, {});
   const ref = useRef<HTMLFormElement>(null);
   const prepares = useRef(new Set<Prepare>());
@@ -115,7 +118,7 @@ export function ActionForm({
           if (bad.length) {
             bad.forEach((el) => el.setAttribute("aria-invalid", "true"));
             const seen = new Set<string>();
-            setInvalid(bad.map((el) => ({ name: fieldName(el), why: problem(el) })).filter((x) => !seen.has(x.name) && seen.add(x.name)));
+            setInvalid(bad.map((el) => ({ name: fieldName(el), why: problem(el, t) })).filter((x) => !seen.has(x.name) && seen.add(x.name)));
             bad[0].focus();
             return;
           }
@@ -141,14 +144,14 @@ export function ActionForm({
       {prepError && (
         <p role="alert" className="mt-3 flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
           <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <span>{prepError}</span>
+          <span>{t(prepError)}</span>
         </p>
       )}
       {invalid.length > 0 && (
         <div role="alert" className="mt-3 flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
           <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
           <div>
-            <b className="font-semibold">Please complete {invalid.length === 1 ? "this field" : "these fields"}:</b>
+            <b className="font-semibold">{t(invalid.length === 1 ? "Please complete this field:" : "Please complete these fields:")}</b>
             <ul className="mt-0.5">
               {invalid.map((x) => <li key={x.name}>{x.name}: {x.why}</li>)}
             </ul>
@@ -158,32 +161,34 @@ export function ActionForm({
       {state.error && !invalid.length && (
         <p role="alert" className="mt-3 flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
           <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <span>{state.error}</span>
+          <span>{t(state.error)}</span>
         </p>
       )}
-      {state.ok && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{state.ok}</p>}
+      {state.ok && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{t(state.ok)}</p>}
       {state.secret && <SecretBox value={state.secret} />}
     </form>
   );
 }
 
 export function Submit({ children, className = "btn btn-commit", name, value }: { children: ReactNode; className?: string; name?: string; value?: string }) {
+  const t = useT();
   const pending = useContext(Pending);
   return (
     <button type="submit" className={className} disabled={pending} name={name} value={value}>
-      {pending ? "Working…" : children}
+      {pending ? t("Working…") : children}
     </button>
   );
 }
 
 function SecretBox({ value }: { value: string }) {
+  const t = useT();
   return (
     <div className="mt-3 rounded-lg border border-primary/40 bg-tint p-3">
-      <p className="text-sm font-semibold text-foreground">Copy it now: it is shown only once and cannot be read back.</p>
+      <p className="text-sm font-semibold text-foreground">{t("Copy it now: it is shown only once and cannot be read back.")}</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        <input readOnly value={value} className="input font-mono text-sm" aria-label="Value to copy" onFocus={(e) => e.target.select()} />
+        <input readOnly value={value} className="input font-mono text-sm" aria-label={t("Value to copy")} onFocus={(e) => e.target.select()} />
         <button type="button" className="btn" onClick={() => navigator.clipboard.writeText(value)}>
-          Copy
+          {t("Copy")}
         </button>
       </div>
     </div>

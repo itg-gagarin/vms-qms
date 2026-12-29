@@ -106,6 +106,17 @@ export async function changeOwnPassword(actor: Actor, current: string, next: str
   });
 }
 
+/** Each person chooses the language of the app's own text for themselves. */
+export async function setOwnLocale(actor: Actor, locale: string) {
+  if (locale !== "id" && locale !== "en") throw new AppError("Unknown language.");
+  return tx(async (c) => {
+    const cur = await one<{ locale: string }>(c, "select locale from app_user where id = $1 for update", [actor.id]);
+    if (!cur || cur.locale === locale) return;
+    await c.query("update app_user set locale = $2 where id = $1", [actor.id, locale]);
+    await log(c, actor, "app_user", actor.id, "EDIT", "locale", cur.locale, locale);
+  });
+}
+
 const superAdmins = (c: PoolClient, exceptUser?: number, exceptRole?: number) =>
   one<{ n: number }>(
     c,

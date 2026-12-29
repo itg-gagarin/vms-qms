@@ -14,6 +14,8 @@ export type Actor = {
   roles: { role: Role; bu_id: number | null }[];
   /** An administrator set the password (new account or reset): the person must choose their own before anything else. */
   mustChangePassword?: boolean;
+  /** Language of the app's own text ("id" or "en"). */
+  locale?: string;
 };
 
 /**
@@ -55,9 +57,9 @@ export const ROLES: { role: Role; label: string; scoped: boolean }[] = [
 ];
 
 export async function loadActor(db: Db, userId: number): Promise<Actor | undefined> {
-  const row = await one<{ id: number; name: string; position: string | null; email: string; must_change_password: boolean }>(
+  const row = await one<{ id: number; name: string; position: string | null; email: string; must_change_password: boolean; locale: string }>(
     db,
-    "select id, name, position, email, must_change_password from app_user where id = $1 and active",
+    "select id, name, position, email, must_change_password, locale from app_user where id = $1 and active",
     [userId],
   );
   if (!row) return undefined;

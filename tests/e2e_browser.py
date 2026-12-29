@@ -30,13 +30,45 @@ def sign_approve(page):
     expect(page.get_by_text(re.compile(r"^Approved and signed\. "))).to_be_visible()
 
 
-def login(page, who):
+def login(page, who, lang="en"):
+    """Signs in; the flow checks English text, so the account is switched to English (Bahasa is the default)."""
     page.context.clear_cookies()
+    page.context.add_cookies([{"name": "lang", "value": lang, "url": BASE}])
     page.goto(f"{BASE}/login")
     page.fill("#email", f"{who}@demo.local")
     page.fill("#password", PW)
-    page.click("button:visible:has-text('Sign in')")
+    page.click("button[type=submit]:visible")
     page.wait_for_url(re.compile(r"/home"))
+    if lang == "en":
+        assert page.request.post(f"{BASE}/api/locale", data={"locale": "en"}).ok
+        page.reload()
+
+
+def check_language_switch(page):
+    """A new account sees Bahasa; the account menu switches it to English and back, and the choice stays with the account."""
+    login(page, "audit", lang="id")
+    expect(page.get_by_role("link", name="Beranda").first).to_be_visible()
+    page.get_by_role("button", name=re.compile("Menu akun")).first.click()
+    page.get_by_role("menuitem", name="English").click()
+    expect(page.get_by_role("link", name="Home").first).to_be_visible()
+    page.context.clear_cookies()
+    page.goto(f"{BASE}/login")
+    expect(page.get_by_role("button", name="Masuk")).to_be_visible()  # signed out: the browser default, Bahasa
+    page.fill("#email", "audit@demo.local")
+    page.fill("#password", PW)
+    page.click("button[type=submit]:visible")
+    page.wait_for_url(re.compile(r"/home"))
+    expect(page.get_by_role("link", name="Home").first).to_be_visible()  # the account remembers English
+    page.get_by_role("button", name=re.compile("Account menu")).first.click()
+    page.get_by_role("menuitem", name="Bahasa Indonesia").click()
+    expect(page.get_by_role("link", name="Beranda").first).to_be_visible()
+    # the ID | EN toggle in the top bar does the same from any page
+    page.goto(f"{BASE}/reports")
+    page.click("header [role=group] button:has-text('EN')")
+    expect(page.get_by_role("link", name="Home").first).to_be_visible()
+    page.click("header [role=group] button:has-text('ID')")
+    expect(page.get_by_role("link", name="Beranda").first).to_be_visible()
+    print("ok  language: Bahasa by default, switch in the menu and the top bar, kept per account")
 
 
 def main():
@@ -45,6 +77,8 @@ def main():
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
+
+        check_language_switch(page)
 
         # 1. QC creates the NCF from the MRReg
         login(page, "qc")

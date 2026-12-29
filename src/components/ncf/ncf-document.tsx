@@ -2,6 +2,7 @@ import type { NcfDetail } from "@/modules/ncf";
 import { GOODS_STATUS } from "@/modules/ncf/labels";
 import { fmtDate, fmtDateTime } from "@/platform/util";
 import { Field, FieldGrid, Section } from "@/components/ui";
+import { getT } from "@/platform/i18n-server";
 
 /** Part 1 (sections A to F), read-only. Used on the internal page and the supplier page, so both look the same. */
 export function NcfPart1({ d, fileHref }: { d: NcfDetail; fileHref: (fileId: number) => string }) {
@@ -53,7 +54,8 @@ export function NcfPart1({ d, fileHref }: { d: NcfDetail; fileHref: (fileId: num
   );
 }
 
-export function ItemTable({ d, totals, children }: { d: NcfDetail; totals?: { r: number; s: number; c: number; x: number }; children?: (itemId: number) => React.ReactNode }) {
+export async function ItemTable({ d, totals, children }: { d: NcfDetail; totals?: { r: number; s: number; c: number; x: number }; children?: (itemId: number) => React.ReactNode }) {
+  const tr = await getT();
   const t = totals ?? d.items.reduce(
     (a, i) => ({ r: a.r + i.qty_received, s: a.s + i.qty_sample, c: a.c + i.qty_defect, x: a.x + i.qty_return }),
     { r: 0, s: 0, c: 0, x: 0 },
@@ -65,7 +67,7 @@ export function ItemTable({ d, totals, children }: { d: NcfDetail; totals?: { r:
     <div className="@container rounded-md border border-border">
       {/* Narrow: one card per item, the four quantities side by side. No sideways scrolling. */}
       <ol className="divide-y divide-border @5xl:hidden">
-        {d.items.length === 0 && <li className="px-3 py-6 text-center text-muted-foreground">No items yet.</li>}
+        {d.items.length === 0 && <li className="px-3 py-6 text-center text-muted-foreground">{tr("No items yet.")}</li>}
         {d.items.map((i, k) => (
           <li key={i.id} className="px-3 py-3">
             <div className="flex items-start justify-between gap-3">
@@ -97,12 +99,12 @@ export function ItemTable({ d, totals, children }: { d: NcfDetail; totals?: { r:
             <th scope="col" className="text-right">Jumlah Cacat</th>
             <th scope="col" className="text-right">% Cacat</th>
             <th scope="col" className="text-right">Qty Retur</th>
-            {children && <th scope="col"><span className="sr-only">Action</span></th>}
+            {children && <th scope="col"><span className="sr-only">{tr("Action")}</span></th>}
           </tr>
         </thead>
         <tbody>
           {d.items.length === 0 && (
-            <tr><td colSpan={children ? 9 : 8} className="py-6 text-center text-muted-foreground">No items yet.</td></tr>
+            <tr><td colSpan={children ? 9 : 8} className="py-6 text-center text-muted-foreground">{tr("No items yet.")}</td></tr>
           )}
           {d.items.map((i, k) => (
             <tr key={i.id}>
@@ -149,7 +151,7 @@ function Qty({ r, s, c, x, p }: { r: number; s: number; c: number; x: number; p:
   );
 }
 
-export function EvidenceList({
+export async function EvidenceList({
   items,
   fileHref,
   children,
@@ -158,7 +160,8 @@ export function EvidenceList({
   fileHref: (fileId: number) => string;
   children?: (evidenceId: number) => React.ReactNode;
 }) {
-  if (!items.length) return <p className="text-muted-foreground">No evidence yet.</p>;
+  const t = await getT();
+  if (!items.length) return <p className="text-muted-foreground">{t("No evidence yet.")}</p>;
   return (
     <ul className="flex flex-col gap-2">
       {items.map((e) => (
@@ -183,7 +186,8 @@ export function EvidenceList({
 }
 
 /** Part 2 as read by Integra: CAPA, verification and the time trail (FD section 12). */
-export function NcfPart2({ d, fileHref }: { d: NcfDetail; fileHref: (fileId: number) => string }) {
+export async function NcfPart2({ d, fileHref }: { d: NcfDetail; fileHref: (fileId: number) => string }) {
+  const t = await getT();
   const capaFiles = d.evidence.filter((e) => e.capa_response_id !== null);
   const steps: [string, Date | null | undefined, string | null | undefined][] = [
     ["NCF dibuat", d.created_at, d.created_by_name],
@@ -194,7 +198,7 @@ export function NcfPart2({ d, fileHref }: { d: NcfDetail; fileHref: (fileId: num
     ...(d.request?.first_opened_at ? [["Dibuka supplier (link)", d.request.first_opened_at, d.supplier_name] as [string, Date, string]] : []),
     ["Diterima supplier", d.request?.supplier_received_at, d.request?.receipt_recorded_by_name],
     ["Direspons supplier", d.request?.responded_at, d.capa?.received_via === "PURCHASING" ? d.capa.recorded_by_name : d.capa?.responder_name],
-    ["Closed", d.closed_at, d.closed_by_name],
+    ["Ditutup", d.closed_at, d.closed_by_name],
   ];
   const byEmail = d.capa?.received_via === "PURCHASING";
   return (
@@ -203,7 +207,7 @@ export function NcfPart2({ d, fileHref }: { d: NcfDetail; fileHref: (fileId: num
         : byEmail ? `Balasan lewat email · dicatat oleh ${d.capa.recorded_by_name}` : `Dijawab oleh ${d.capa.responder_name}, ${d.capa.responder_position}`}>
         {byEmail ? (
           <div className="flex flex-col gap-3">
-            <p className="text-sm text-foreground/80">The supplier&apos;s CAPA is in their reply, kept here as received.</p>
+            <p className="text-sm text-foreground/80">{t("The supplier's CAPA is in their reply, kept here as received.")}</p>
             {capaFiles.length > 0 && <EvidenceList items={capaFiles} fileHref={fileHref} />}
           </div>
         ) : d.capa ? (
@@ -220,7 +224,7 @@ export function NcfPart2({ d, fileHref }: { d: NcfDetail; fileHref: (fileId: num
             {capaFiles.length > 0 && <EvidenceList items={capaFiles} fileHref={fileHref} />}
           </div>
         ) : (
-          <p className="text-muted-foreground">The supplier fills in Part 2 of the exported form and emails it back to Purchasing.</p>
+          <p className="text-muted-foreground">{t("The supplier fills in Part 2 of the exported form and emails it back to Purchasing.")}</p>
         )}
       </Section>
       <Section title="Jejak waktu" aside="Dicatat sistem">

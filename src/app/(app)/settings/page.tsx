@@ -404,7 +404,7 @@ async function DataFeeds({ user, sp }: { user: Actor; sp: Record<string, string 
   );
   return (
     <>
-      <Section title={t("Sources")} description={t("Each source brings goods receipts (MRReg) and their POs into the platform, for one or more business units. The platform keeps its own copy, so a source being offline never removes data.")}>
+      <Section title={t("Sources")} description={t("Each source brings MRReg and their POs into the platform, for one or more business units. The platform keeps its own copy, so a source being offline never removes data.")}>
         <div className="grid gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-3 rounded-lg border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

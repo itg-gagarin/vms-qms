@@ -75,7 +75,7 @@ describe("SAP feed", () => {
     assert.deepEqual([pl.sap_line_num, pl.open_qty, pl.warehouse, pl.current_delivery_date], [1, 150, "WH-RM", "2026-11-18"]);
     assert.equal((await one<{ n: number }>(pool, "select count(*)::int as n from sap_mrreg_row"))!.n, 3);
 
-    // QC sees the new receipt in SAP Goods Receipt, like an imported one
+    // QC sees the new receipt in SAP MRReg, like an imported one
     assert.ok((await ncf.searchMrreg(qc, "269900001")).length === 1);
   });
 

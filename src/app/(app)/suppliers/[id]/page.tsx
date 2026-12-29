@@ -34,7 +34,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
     [t("Waiting now"), String(st.waiting), st.waiting ? t("sent, no reply yet") : undefined],
     [t("Average reply"), st.avg_wd === null ? "–" : t("{n} wd", { n: st.avg_wd }), t("working days")],
     [t("Slowest reply"), st.max_wd === null ? "–" : t("{n} wd", { n: st.max_wd })],
-    [t("Goods receipts"), st.receipts.toLocaleString("id-ID"), t("from SAP")],
+    [t("MRReg"), st.receipts.toLocaleString("id-ID"), t("from SAP")],
   ];
 
   return (

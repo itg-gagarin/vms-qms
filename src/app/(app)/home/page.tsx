@@ -148,8 +148,8 @@ export default async function HomePage() {
             </Card>
           )}
           {hasRole(user, "QC_INSPECTOR") && (
-            <Card title={t("My NCFs in progress")} action={<Link href="/ncf/new" className="text-[12px]">{t("Open goods receipts")}</Link>}>
-              {myQueue.length === 0 ? <EmptyState icon={ClipboardCheck} title={t("No draft in progress")}>{t("Start from an open goods receipt.")}</EmptyState> : (
+            <Card title={t("My NCFs in progress")} action={<Link href="/ncf/new" className="text-[12px]">{t("Open MRReg")}</Link>}>
+              {myQueue.length === 0 ? <EmptyState icon={ClipboardCheck} title={t("No draft in progress")}>{t("Start from an open MRReg.")}</EmptyState> : (
                 <ul className="divide-y divide-border">
                   {myQueue.map((n) => (
                     <li key={n.id}>

@@ -86,4 +86,8 @@ about. `scripts/reset.ts` drops the `public` schema.
 - Releases go to the `staging` environment first; QA checks there before the same commit goes to `production`
   (docs/HANDOVER.md, "Environments and releases"). Never point staging at `qms_prod`; staging carries
   `APP_ENV=staging` (banner, amber logo, tab title, print watermark: `src/platform/environment.ts`), production never does.
+- GitLab (`gitlab.integragroup-indonesia.com/sayyid/vms-ncf`) mirrors `main` and is reachable only from the office
+  network, so the owner pushes it from their PC. After every push to GitHub `main` (a merged PR), give them this
+  PowerShell line, with the new `main` commit's short hash in `--is-ancestor`, in its own code block:
+  `cd C:\Users\sayyid\vms-ncf-push; $gl = "https://gitlab.integragroup-indonesia.com/sayyid/vms-ncf.git"; git checkout main; if ($LASTEXITCODE -eq 0) { git pull --no-rebase --no-edit $gl main }; if ($LASTEXITCODE -eq 0) { git fetch origin main }; if ($LASTEXITCODE -eq 0) { git merge --no-edit origin/main }; if ($LASTEXITCODE -eq 0) { git merge-base --is-ancestor <hash> HEAD }; if ($LASTEXITCODE -eq 0) { git push $gl main:main }; if ($LASTEXITCODE -eq 0) { "DONE: update is on GitLab" } else { "STOPPED: copy everything above and send it to me" }`
 - Never commit `.env.local`, `storage/`, `*.xlsx` (SAP exports hold real supplier data) or `tests/screens/`.

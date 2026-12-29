@@ -32,7 +32,7 @@ export function useSetLocale() {
   return { set, pending };
 }
 
-/** ID | EN, for the sign-in and password pages. */
+/** ID | EN: in the top bar of every page, and on the sign-in and password pages. */
 export function LanguageSwitch({ className = "" }: { className?: string }) {
   const locale = useLocale();
   const { set, pending } = useSetLocale();

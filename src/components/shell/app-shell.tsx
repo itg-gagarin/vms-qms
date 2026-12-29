@@ -18,7 +18,7 @@ import { cn } from "@/components/ui/utils";
 import { markAllReadAction, openNoteAction, setNavAction } from "@/app/(app)/shell-actions";
 import { setBuAction } from "@/app/(app)/bu-actions";
 import { logoutAction } from "@/app/login/actions";
-import { useLocale, useSetLocale, useT } from "@/components/i18n";
+import { LanguageSwitch, useLocale, useSetLocale, useT } from "@/components/i18n";
 import { LOCALE_NAMES, LOCALES } from "@/platform/i18n";
 
 export type NavIcon = "home" | "ncf" | "receipt" | "mail" | "settings" | "chart" | "supplier";
@@ -404,6 +404,7 @@ export function AppShell({ groups, user, search, units, bu, notes, unread, colla
                   <Search size={18} aria-hidden="true" />
                 </Link>
               )}
+              <LanguageSwitch className="mr-1" />
               <div className="hidden md:block"><Notifications notes={notes} unread={unread} /></div>
             </div>
           </div>

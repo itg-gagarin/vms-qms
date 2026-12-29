@@ -62,7 +62,13 @@ def check_language_switch(page):
     page.get_by_role("button", name=re.compile("Account menu")).first.click()
     page.get_by_role("menuitem", name="Bahasa Indonesia").click()
     expect(page.get_by_role("link", name="Beranda").first).to_be_visible()
-    print("ok  language: Bahasa by default, switch to English and back, kept per account")
+    # the ID | EN toggle in the top bar does the same from any page
+    page.goto(f"{BASE}/reports")
+    page.click("header [role=group] button:has-text('EN')")
+    expect(page.get_by_role("link", name="Home").first).to_be_visible()
+    page.click("header [role=group] button:has-text('ID')")
+    expect(page.get_by_role("link", name="Beranda").first).to_be_visible()
+    print("ok  language: Bahasa by default, switch in the menu and the top bar, kept per account")
 
 
 def main():

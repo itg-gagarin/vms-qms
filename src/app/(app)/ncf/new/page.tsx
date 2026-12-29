@@ -27,8 +27,8 @@ export default async function NewNcf({ searchParams }: { searchParams: Promise<{
 
   return (
     <Shell>
-      <PageHead title={t("SAP Goods Receipt")} crumbs={[{ label: t("NCF Management"), href: "/ncf" }, { label: t("SAP Goods Receipt") }]}
-        sub={t("Open goods receipts (MRReg) from SAP. Raise an NCF from a receipt; once it has one it leaves this list.")} />
+      <PageHead title={t("SAP MRReg")} crumbs={[{ label: t("NCF Management"), href: "/ncf" }, { label: t("SAP MRReg") }]}
+        sub={t("Open MRReg from SAP. Raise an NCF from an MRReg; once it has one it leaves this list.")} />
       <TableCard
         toolbar={
           <form className="flex w-full flex-wrap items-center gap-2" role="search">
@@ -43,7 +43,7 @@ export default async function NewNcf({ searchParams }: { searchParams: Promise<{
         }
         footer={<Pager total={total} page={page} size={size} base={{ q: q || undefined }} />}>
         {rows.length === 0 && (
-          <EmptyState icon={ClipboardCheck} title={q ? t("No open receipt matches") : t("No open goods receipt")}>
+          <EmptyState icon={ClipboardCheck} title={q ? t("No open receipt matches") : t("No open MRReg")}>
             {t("Receipts that already have an NCF, or were cancelled in SAP, are not listed.")}
           </EmptyState>
         )}

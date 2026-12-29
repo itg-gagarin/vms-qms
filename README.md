@@ -19,7 +19,7 @@ Import API key (`integrations/n8n/README.md`); the xlsx importer (`npm run impor
 the system (internal notifications are queued in `notification_outbox` for a future SMTP worker), supplier scoring,
 "ask for more information", voiding after sending (no role owns it yet), SSO.
 
-**Also:** SAP Goods Receipt lists only open receipts (no NCF yet, not cancelled in SAP; a flag kept by a trigger and a
+**Also:** SAP MRReg lists only open receipts (no NCF yet, not cancelled in SAP; a flag kept by a trigger and a
 partial index, migration 011). Supplier Master (`/suppliers`, Purchasing and PCH) keeps vendors, NCF contacts and each
 supplier's reply times. Users who work in several Business Units pick one in the top bar; it narrows lists, receipts,
 the outbox and reports. Saving the form as PDF proposes "No. Komplain_ddmmyyyy_Supplier - Integra Group".

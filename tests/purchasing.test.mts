@@ -128,19 +128,22 @@ describe("Reports and export", () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(new Uint8Array(x.buffer).buffer);
     assert.deepEqual(wb.worksheets.map((w) => w.name),
-      ["Ringkasan", "Per Status", "Per Bulan", "Per Supplier", "Per Kategori", "NCF", "Items", "Persetujuan"]);
-    assert.equal(wb.getWorksheet("NCF")!.rowCount - 1, x.ncfs);
+      ["Summary", "By Status", "By Month", "By Supplier", "By Category", "NCFs", "Items", "Approvals"]);
+    assert.equal(wb.getWorksheet("NCFs")!.rowCount - 1, x.ncfs);
     assert.equal(wb.getWorksheet("Items")!.rowCount - 1, x.items);
-    assert.equal(wb.getWorksheet("Persetujuan")!.rowCount - 1, x.approvals);
+    assert.equal(wb.getWorksheet("Approvals")!.rowCount - 1, x.approvals);
     const signed = await q<{ n: number }>(pool, "select count(*)::int as n from ncf_approval where decision is not null");
     assert.equal(x.approvals, signed[0].n, "one row per signature, every version");
     // The figures match the dashboard: status counts add up to the NCFs, the summary carries the KPIs.
-    const perStatus = wb.getWorksheet("Per Status")!.getSheetValues().slice(2).reduce((t, r) => t + Number((r as unknown[])[2] ?? 0), 0);
+    const perStatus = wb.getWorksheet("By Status")!.getSheetValues().slice(2).reduce((t, r) => t + Number((r as unknown[])[2] ?? 0), 0);
     assert.equal(perStatus, x.ncfs, "status rows add up to the NCF sheet");
-    const sum = wb.getWorksheet("Ringkasan")!.getSheetValues().map((r) => (r as unknown[] | undefined)?.slice(1, 3)).filter(Boolean) as unknown[][];
-    assert.ok(sum.some(([l, v]) => l === "Dibuat" && v === x.ncfs));
-    assert.ok(sum.some(([l, v]) => l === "Menunggu balasan" && v === d.kpi.waiting));
-    assert.equal(wb.getWorksheet("NCF")!.getRow(2).getCell(2).value !== "Closed", true, "status names in Bahasa");
+    const sum = wb.getWorksheet("Summary")!.getSheetValues().map((r) => (r as unknown[] | undefined)?.slice(1, 3)).filter(Boolean) as unknown[][];
+    assert.ok(sum.some(([l, v]) => l === "Raised" && v === x.ncfs));
+    assert.ok(sum.some(([l, v]) => l === "Waiting for reply" && v === d.kpi.waiting));
+    assert.equal(wb.getWorksheet("NCFs")!.getRow(1).getCell(1).value, "NCF No.", "English headers");
+    const english = Object.values((await import("../src/modules/ncf/labels.ts")).STATUS_LABEL);
+    const statuses = (wb.getWorksheet("NCFs")!.getColumn(2).values as unknown[]).slice(2);
+    assert.ok(statuses.length > 0 && statuses.every((v) => english.includes(String(v))), "English status names");
     await assert.rejects(rep.dashboard(users.qc, { from: "2026-12-31", to: "2026-01-01" }), /starts after it ends/);
   });
 });

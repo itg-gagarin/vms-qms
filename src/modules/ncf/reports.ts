@@ -6,7 +6,6 @@ import { hasRole, requireRole } from "@/platform/access";
 import { one, pool, q } from "@/platform/db";
 import { STATUS_LABEL, type NcfStatus } from "./labels";
 import { AppError } from "@/platform/util";
-import { translate } from "@/platform/i18n";
 
 /** Who has the Reports menu, and so the Excel workbook (owner's decision, 30 Dec 2026). Super Admin counts as each of them. */
 export const REPORT_ROLES: Role[] = ["QC_INSPECTOR", "NCF_APPROVER", "PURCHASING", "PCH_DIV_HEAD", "AUDITOR"];
@@ -114,12 +113,14 @@ export async function supplierOptions(actor: Actor) {
   return q<{ id: number; name: string }>(pool, "select id, name from supplier order by name");
 }
 
-const DECISION: Record<string, string> = { APPROVED: "Disetujui", RETURNED: "Dikembalikan", REJECTED: "Ditolak" };
+const DECISION: Record<string, string> = { APPROVED: "Approved", RETURNED: "Returned", REJECTED: "Rejected" };
+const GOODS: Record<string, string> = { HOLD: "Hold (wait for confirmation)", FAILED: "Failed – return", OTHER: "Other" };
 
 /**
- * The Reports dashboard as one .xlsx, same filters and scope as the page: the figures first ("Ringkasan", "Per Status",
- * "Per Bulan", "Per Supplier", "Per Kategori"), then the records behind them one row each ("NCF", "Items", and
- * "Persetujuan", one row per signature on every version). Headers are Indonesian, like the form.
+ * The Reports dashboard as one .xlsx, same filters and scope as the page: the figures first ("Summary", "By Status",
+ * "By Month", "By Supplier", "By Category"), then the records behind them one row each ("NCFs", "Items", and
+ * "Approvals", one row per signature on every version). English only, for everyone (owner's decision); the data
+ * stays as entered (supplier names, problem descriptions, comments).
  */
 export async function exportXlsx(actor: Actor, f: ReportFilter) {
   requireRole(actor, REPORT_ROLES);
@@ -186,36 +187,36 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
   wb.creator = "ITG Digital NCF";
   const k = d.kpi;
   const pct = (a: number, b: number) => (b ? Math.round((1000 * a) / b) / 10 : "");
-  const summary = wb.addWorksheet("Ringkasan");
+  const summary = wb.addWorksheet("Summary");
   summary.columns = [{ key: "a", width: 44 }, { key: "b", width: 30 }];
   const head = (text: string) => { const r = summary.addRow([text]); r.font = { bold: true }; };
-  head("Laporan NCF · ITG Digital NCF");
-  summary.addRow(["Periode (tanggal NCF dibuat)", `${f.from.split("-").reverse().join("/")} – ${f.to.split("-").reverse().join("/")}`]);
-  summary.addRow(["Status", f.status ? translate("id", STATUS_LABEL[f.status]) : "Semua status"]);
-  summary.addRow(["Supplier", supplierName ?? "Semua supplier"]);
-  summary.addRow(["Business Unit", buName ?? "Semua unit yang boleh dilihat"]);
-  summary.addRow(["Diunduh oleh", actor.name]);
-  summary.addRow(["Diunduh (WIB)", new Date(Date.now() + 7 * 3600_000)]).getCell(2).numFmt = "dd/mm/yyyy hh:mm";
+  head("NCF Report · ITG Digital NCF");
+  summary.addRow(["Period (date the NCF was raised)", `${f.from.split("-").reverse().join("/")} – ${f.to.split("-").reverse().join("/")}`]);
+  summary.addRow(["Status", f.status ? STATUS_LABEL[f.status] : "All statuses"]);
+  summary.addRow(["Supplier", supplierName ?? "All suppliers"]);
+  summary.addRow(["Business Unit", buName ?? "All units you may see"]);
+  summary.addRow(["Downloaded by", actor.name]);
+  summary.addRow(["Downloaded at (WIB)", new Date(Date.now() + 7 * 3600_000)]).getCell(2).numFmt = "dd/mm/yyyy hh:mm";
   summary.addRow([]);
-  head("Jumlah NCF");
-  for (const [label, v] of [["Dibuat", k.raised], ["Masih berjalan", k.open], ["Ditutup", k.closed], ["Batal (void)", k.void]] as const) summary.addRow([label, v]);
+  head("NCFs");
+  for (const [label, v] of [["Raised", k.raised], ["Open", k.open], ["Closed", k.closed], ["Void", k.void]] as const) summary.addRow([label, v]);
   summary.addRow([]);
-  head(`Respons supplier (target ${d.target} hari kerja)`);
+  head(`Supplier response (target ${d.target} working days)`);
   for (const [label, v] of [
-    ["Sudah dibalas", k.responded],
-    ["Median respons (hari kerja)", k.median_wd ?? ""],
-    ["Rata-rata respons (hari kerja)", k.avg_wd ?? ""],
-    ["Dibalas tepat waktu", k.on_time],
-    ["% tepat waktu (dari yang dibalas)", pct(k.on_time, k.responded)],
-    ["Menunggu balasan", k.waiting],
-    [`Menunggu lebih dari ${d.target} hari kerja`, k.waiting_late],
-    ["Menunggu terlama (hari kerja)", k.oldest_wd ?? ""],
+    ["Replied", k.responded],
+    ["Median response (working days)", k.median_wd ?? ""],
+    ["Average response (working days)", k.avg_wd ?? ""],
+    ["Replied on time", k.on_time],
+    ["% on time (of those replied)", pct(k.on_time, k.responded)],
+    ["Waiting for reply", k.waiting],
+    [`Waiting more than ${d.target} working days`, k.waiting_late],
+    ["Longest wait (working days)", k.oldest_wd ?? ""],
   ] as const) summary.addRow([label, v]);
   summary.addRow([]);
-  head("Kecepatan Integra");
-  summary.addRow(["Rata-rata persetujuan, diajukan → disetujui (hari kerja)", k.approval_wd ?? ""]);
-  summary.addRow(["Rata-rata pengiriman, disetujui → dikirim (hari kerja)", k.send_wd ?? ""]);
-  summary.addRow(["% cacat (jumlah cacat / jumlah sample)", k.defect_rate ?? ""]);
+  head("Integra speed");
+  summary.addRow(["Average approval, submitted → approved (working days)", k.approval_wd ?? ""]);
+  summary.addRow(["Average send, approved → sent (working days)", k.send_wd ?? ""]);
+  summary.addRow(["% defect (defects / samples)", k.defect_rate ?? ""]);
   summary.getColumn(2).alignment = { horizontal: "left" };
 
   const sheet = (name: string, cols: [string, string, number][], data: Record<string, unknown>[]) => {
@@ -226,7 +227,8 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
     for (const r of data) {
       ws.addRow(Object.fromEntries(cols.map(([k]) => {
         const v = r[k];
-        if (k === "status") return [k, translate("id", STATUS_LABEL[v as NcfStatus] ?? String(v))];
+        if (k === "status") return [k, STATUS_LABEL[v as NcfStatus] ?? v];
+        if (k === "goods_status") return [k, GOODS[v as string] ?? v ?? ""];
         // Excel has no time zone: write WIB wall-clock time, and plain dates as dates.
         if (v instanceof Date) return [k, new Date(v.getTime() + 7 * 3600_000)];
         if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return [k, new Date(`${v}T00:00:00Z`)];
@@ -239,39 +241,38 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
     }
     return ws;
   };
-  sheet("Per Status", [["status", "Status", 24], ["n", "Jumlah NCF", 12]],
+  sheet("By Status", [["status", "Status", 24], ["n", "NCFs", 10]],
     ["DRAFT", "WAITING_APPROVAL", "APPROVED", "SENT", "RESPONDED", "CLOSED", "VOID"].map((st) => ({ status: st, n: d.byStatus.find((b) => b.status === st)?.n ?? 0 })));
-  sheet("Per Bulan", [["month", "Bulan", 10], ["raised", "NCF dibuat", 12], ["responded", "Dibalas", 10], ["avg_wd", "Rata-rata respons (hari kerja)", 16]], d.monthly);
-  sheet("Per Supplier", [
-    ["code", "Vendor Code", 12], ["name", "Supplier", 34], ["ncfs", "NCF", 7], ["responded", "Dibalas", 9],
-    ["avg_wd", "Rata-rata respons (hari kerja)", 16], ["max_wd", "Respons terlama (hari kerja)", 16], ["on_time", "Tepat waktu", 11],
-    ["on_time_pct", "% tepat waktu", 12], ["waiting", "Menunggu balasan", 12], ["oldest_wait", "Menunggu terlama (hari kerja)", 16],
+  sheet("By Month", [["month", "Month", 10], ["raised", "NCFs raised", 12], ["responded", "Replied", 10], ["avg_wd", "Average response (working days)", 18]], d.monthly);
+  sheet("By Supplier", [
+    ["code", "Vendor Code", 12], ["name", "Supplier", 34], ["ncfs", "NCFs", 7], ["responded", "Replied", 9],
+    ["avg_wd", "Average response (working days)", 18], ["max_wd", "Longest response (working days)", 18], ["on_time", "On time", 9],
+    ["on_time_pct", "% on time", 10], ["waiting", "Waiting for reply", 12], ["oldest_wait", "Longest wait (working days)", 18],
   ], d.suppliers.map((x) => ({ ...x, on_time_pct: pct(x.on_time, x.responded) })));
-  sheet("Per Kategori", [["name", "Kategori masalah", 28], ["n", "Jumlah NCF", 12]],
-    d.categories.map((c) => ({ ...c, name: c.name === "Not set" ? "Belum diisi" : c.name })));
-  sheet("NCF", [
-    ["ncf_no", "No. Komplain", 14], ["status", "Status", 20], ["bu", "Business Unit", 18], ["supplier_code", "Vendor Code", 12],
-    ["supplier", "Supplier", 26], ["mrreg_no", "No. MRReg", 16], ["po_no", "No. PO", 14], ["sj_no", "No. SJ", 14],
-    ["sj_date", "Tanggal SJ", 12], ["receipt_date", "Tanggal Masuk", 13], ["inspect_date", "Tanggal Periksa", 14], ["inspect_time", "Jam Periksa", 10],
-    ["goods_status", "Status barang", 12], ["category", "Kategori", 18], ["problem_desc", "Uraian masalah", 40], ["follow_up", "Tindak lanjut", 30],
-    ["items", "Items", 7], ["qty_received", "Jumlah Datang", 12], ["qty_sample", "Jumlah Sample", 12], ["qty_defect", "Jumlah Cacat", 12],
-    ["qty_return", "Qty Retur", 10], ["created_by", "Dibuat oleh", 16], ["created_at", "Dibuat", 16], ["submitted_at", "Diajukan", 16],
-    ["current_version", "Versi", 7], ["approved_at", "Disetujui", 16], ["signatures", "Tanda tangan", 60],
-    ["link_generated_at", "Dikirim ke supplier (jam mulai)", 22], ["returned_at", "Balasan diterima (jam berhenti)", 22],
-    ["response_working_days", "Respons (hari kerja)", 12], ["waiting_working_days", "Menunggu (hari kerja)", 12],
-    ["reply_files", "File balasan supplier", 12], ["closed_at", "Ditutup", 16], ["closed_by", "Ditutup oleh", 16],
-    ["void_reason", "Alasan void", 30],
+  sheet("By Category", [["name", "Problem category", 28], ["n", "NCFs", 10]], d.categories);
+  sheet("NCFs", [
+    ["ncf_no", "NCF No.", 14], ["status", "Status", 22], ["bu", "Business Unit", 18], ["supplier_code", "Vendor Code", 12],
+    ["supplier", "Supplier", 26], ["mrreg_no", "MRReg No.", 16], ["po_no", "PO No.", 14], ["sj_no", "Delivery Note No.", 16],
+    ["sj_date", "Delivery Note Date", 14], ["receipt_date", "Receipt Date", 13], ["inspect_date", "Inspection Date", 14], ["inspect_time", "Inspection Time", 10],
+    ["goods_status", "Goods Status", 18], ["category", "Problem Category", 18], ["problem_desc", "Problem Description", 40], ["follow_up", "Follow-up", 30],
+    ["items", "Items", 7], ["qty_received", "Qty Received", 12], ["qty_sample", "Qty Sampled", 12], ["qty_defect", "Qty Defective", 12],
+    ["qty_return", "Qty Returned", 12], ["created_by", "Created By", 16], ["created_at", "Created At", 16], ["submitted_at", "Submitted At", 16],
+    ["current_version", "Version", 8], ["approved_at", "Approved At", 16], ["signatures", "Signatures", 60],
+    ["link_generated_at", "Sent to Supplier (clock starts)", 22], ["returned_at", "Reply Received (clock stops)", 22],
+    ["response_working_days", "Response (working days)", 14], ["waiting_working_days", "Waiting (working days)", 14],
+    ["reply_files", "Supplier Reply Files", 12], ["closed_at", "Closed At", 16], ["closed_by", "Closed By", 16],
+    ["void_reason", "Void Reason", 30],
   ], rows);
   sheet("Items", [
-    ["ncf_no", "No. Komplain", 14], ["status", "Status", 20], ["supplier", "Supplier", 26], ["po_no", "No. PO", 14],
-    ["item_code", "Kode Barang", 24], ["item_name", "Nama Barang", 36], ["uom", "UoM", 7], ["qty_received", "Jumlah Datang", 12],
-    ["qty_sample", "Jumlah Sample", 12], ["qty_defect", "Jumlah Cacat", 12], ["defect_pct", "% Cacat", 9], ["qty_return", "Qty Retur", 10],
+    ["ncf_no", "NCF No.", 14], ["status", "Status", 22], ["supplier", "Supplier", 26], ["po_no", "PO No.", 14],
+    ["item_code", "Item Code", 24], ["item_name", "Item Description", 36], ["uom", "UoM", 7], ["qty_received", "Qty Received", 12],
+    ["qty_sample", "Qty Sampled", 12], ["qty_defect", "Qty Defective", 12], ["defect_pct", "% Defective", 10], ["qty_return", "Qty Returned", 12],
   ], items);
-  sheet("Persetujuan", [
-    ["ncf_no", "No. Komplain", 14], ["status", "Status NCF", 20], ["supplier", "Supplier", 26], ["version_no", "Versi", 7],
-    ["step_no", "Langkah", 8], ["step", "Jabatan langkah", 22], ["signer_name", "Penanda tangan", 20], ["signer_position", "Posisi saat tanda tangan", 22],
-    ["decision", "Keputusan", 13], ["comment", "Komentar", 40], ["submitted_at", "Versi diajukan", 16], ["decided_at", "Diputuskan", 16],
-    ["wd", "Diajukan → diputuskan (hari kerja)", 16],
+  sheet("Approvals", [
+    ["ncf_no", "NCF No.", 14], ["status", "NCF Status", 22], ["supplier", "Supplier", 26], ["version_no", "Version", 8],
+    ["step_no", "Step", 6], ["step", "Step Role", 22], ["signer_name", "Signer", 20], ["signer_position", "Position When Signed", 22],
+    ["decision", "Decision", 11], ["comment", "Comment", 40], ["submitted_at", "Version Submitted At", 18], ["decided_at", "Decided At", 16],
+    ["wd", "Submitted → Decided (working days)", 18],
   ], approvals.map((a) => ({ ...a, decision: DECISION[a.decision as string] ?? a.decision })));
   return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), ncfs: rows.length, items: items.length, approvals: approvals.length };
 }

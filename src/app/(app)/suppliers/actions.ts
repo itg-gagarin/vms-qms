@@ -1,7 +1,6 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 import type { ActionState } from "@/components/ui/action-form";
 import { requireUser } from "@/platform/auth";
 import * as sup from "@/modules/suppliers";
@@ -18,18 +17,6 @@ async function run(fn: () => Promise<unknown>, ok: string): Promise<ActionState>
   }
   refresh();
   return { ok };
-}
-
-export async function createSupplierAction(_: ActionState, d: FormData): Promise<ActionState> {
-  const user = await requireUser();
-  let id: number;
-  try {
-    id = await sup.createSupplier(user, { code: s(d, "code"), name: s(d, "name") });
-  } catch (e) {
-    if (e instanceof AppError) return { error: e.message };
-    throw e;
-  }
-  redirect(`/suppliers/${id}`);
 }
 
 export async function renameSupplierAction(_: ActionState, d: FormData): Promise<ActionState> {

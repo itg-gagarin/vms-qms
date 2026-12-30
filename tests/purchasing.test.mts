@@ -136,13 +136,12 @@ describe("Supplier Master", () => {
   test("Purchasing, PCH and Super Admin manage suppliers and contacts; QC cannot; every change is audited", async () => {
     const sup = await import("../src/modules/suppliers/index.ts");
     await assert.rejects(sup.listSuppliers(users.qc, ""), /role/);
-    await assert.rejects(sup.createSupplier(users.qc, { code: "VLP09999", name: "Uji Coba, PT" }), /role/);
     const { rows, total } = await sup.listSuppliers(users.pur, "VLP", 1, 10);
     assert.ok(total >= 2 && rows.every((r) => r.code.startsWith("VLP")));
 
-    const id = await sup.createSupplier(users.pch, { code: " vlp09999 ", name: "Uji Coba, PT" });
-    await assert.rejects(sup.createSupplier(users.admin, { code: "VLP09999", name: "Lain, PT" }), /already exists/);
-    await assert.rejects(sup.createSupplier(users.pur, { code: "a b", name: "X, PT" }), /Vendor code/);
+    // Suppliers come only from SAP with their MRReg: the Supplier Master has no way to add one.
+    assert.equal("createSupplier" in sup, false);
+    const id = (await one<{ id: number }>(pool, "insert into supplier(sap_vendor_code, name) values ('VLP09999', 'Uji Coba, PT') returning id::int as id"))!.id;
     await assert.rejects(sup.saveContact(users.pur, { id: null, supplierId: id, name: "Tanpa Kontak", email: "", phone: "", active: true, ncf: true }), /email or a phone/);
     const c = await sup.saveContact(users.pur, { id: null, supplierId: id, name: "Rina (QA)", email: "QA@ujicoba.demo", phone: "", active: true, ncf: true });
     await sup.saveContact(users.pur, { id: c, supplierId: id, name: "Rina (QA)", email: "qa@ujicoba.demo", phone: "0812", active: false, ncf: true });
@@ -153,7 +152,7 @@ describe("Supplier Master", () => {
     assert.equal(s.name, "Uji Coba Sejahtera, PT");
     assert.deepEqual(s.contacts.map((x) => [x.email, x.active]), [["qa@ujicoba.demo", false]]);
     const log = await q<{ action: string }>(pool, "select action from audit_log where entity = 'supplier' and entity_id = $1 order by id", [id]);
-    assert.deepEqual(log.map((l) => l.action), ["CREATE_SUPPLIER", "ADD_CONTACT", "EDIT_CONTACT", "RENAME_SUPPLIER"]);
+    assert.deepEqual(log.map((l) => l.action), ["ADD_CONTACT", "EDIT_CONTACT", "RENAME_SUPPLIER"]);
 
     // The NCF history shows only the stages the department works with: Purchasing never sees drafts.
     const premier = (await one<{ id: number }>(pool, "select id from supplier where sap_vendor_code = 'VLP00412'"))!.id;

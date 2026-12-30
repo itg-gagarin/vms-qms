@@ -119,7 +119,7 @@ describe("Reports and export", () => {
     assert.equal(d.kpi.responded, replied[0].n);
     assert.ok(d.suppliers.length > 0 && d.monthly.length > 0);
 
-    // Every role downloads the workbook (owner's decision, 30 Dec 2026), with the same scope as its dashboard.
+    // Whoever has the Reports menu downloads the workbook (owner's decision, 30 Dec 2026), with the same scope as its dashboard.
     for (const u of [users.qc, users.pur, users.pch, users.audit, users.admin]) assert.ok((await rep.exportXlsx(u, period)).ncfs > 0);
     const x = await rep.exportXlsx(users.qcm, period);
     const submitted = await q<{ n: number }>(pool, "select count(*)::int as n from ncf where status <> 'DRAFT'");

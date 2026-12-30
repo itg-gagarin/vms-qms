@@ -4,7 +4,7 @@ import { isNcfStatus } from "@/modules/ncf/labels";
 import { exportXlsx } from "@/modules/ncf/reports";
 import { AppError, wib } from "@/platform/util";
 
-// The Reports workbook for every signed-in user: dashboard figures and the records behind them, same filters as Reports.
+// The Reports workbook for whoever has the Reports menu: dashboard figures and the records behind them, same filters.
 export async function GET(req: Request) {
   const user = await currentUser();
   if (!user) return new Response("Sign in first.", { status: 401 });

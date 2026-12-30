@@ -8,7 +8,7 @@ import { STATUS_LABEL, type NcfStatus } from "./labels";
 import { AppError } from "@/platform/util";
 import { translate } from "@/platform/i18n";
 
-/** Reports and the Excel workbook: every role (owner's decision, 30 Dec 2026). Super Admin counts as each of them. */
+/** Who has the Reports menu, and so the Excel workbook (owner's decision, 30 Dec 2026). Super Admin counts as each of them. */
 export const REPORT_ROLES: Role[] = ["QC_INSPECTOR", "NCF_APPROVER", "PURCHASING", "PCH_DIV_HEAD", "AUDITOR"];
 
 export type ReportFilter = { from: string; to: string; status?: NcfStatus; supplierId?: number; buId?: number };

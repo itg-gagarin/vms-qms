@@ -4,10 +4,11 @@ import { isNcfStatus } from "@/modules/ncf/labels";
 import { exportXlsx } from "@/modules/ncf/reports";
 import { AppError, wib } from "@/platform/util";
 
-// Bulk export for QC, approvers and auditors: one .xlsx with an NCF sheet and an Items sheet, same filters as Reports.
+// The Reports workbook for every signed-in user: dashboard figures and the records behind them, same filters as Reports.
 export async function GET(req: Request) {
   const user = await currentUser();
   if (!user) return new Response("Sign in first.", { status: 401 });
+  if (user.mustChangePassword) return new Response("Change your temporary password first.", { status: 403 });
   const p = new URL(req.url).searchParams;
   const today = wib(new Date()).date;
   const from = p.get("from") || `${today.slice(0, 4)}-01-01`;

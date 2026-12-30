@@ -13,7 +13,7 @@ const PW = "demo1234";
 
 before(async () => {
   rebuildDb();
-  for (const l of ["qc", "qcm", "whs", "gm", "pur", "pch", "admin"]) {
+  for (const l of ["qc", "qcm", "whs", "gm", "pur", "pch", "audit", "admin"]) {
     const u = await one<{ id: number }>(pool, "select id from app_user where email = $1", [`${l}@demo.local`]);
     users[l] = (await loadActor(pool, u!.id))!;
   }
@@ -119,15 +119,28 @@ describe("Reports and export", () => {
     assert.equal(d.kpi.responded, replied[0].n);
     assert.ok(d.suppliers.length > 0 && d.monthly.length > 0);
 
-    await assert.rejects(rep.exportXlsx(users.pur, period), /role/);
+    // Every role downloads the workbook (owner's decision, 30 Dec 2026), with the same scope as its dashboard.
+    for (const u of [users.qc, users.pur, users.pch, users.audit, users.admin]) assert.ok((await rep.exportXlsx(u, period)).ncfs > 0);
     const x = await rep.exportXlsx(users.qcm, period);
     const submitted = await q<{ n: number }>(pool, "select count(*)::int as n from ncf where status <> 'DRAFT'");
     assert.equal(x.ncfs, submitted[0].n, "approvers export every submitted NCF, not drafts");
     const ExcelJS = (await import("exceljs")).default;
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(new Uint8Array(x.buffer).buffer);
-    assert.deepEqual(wb.worksheets.map((w) => w.name), ["NCF", "Items"]);
+    assert.deepEqual(wb.worksheets.map((w) => w.name),
+      ["Ringkasan", "Per Status", "Per Bulan", "Per Supplier", "Per Kategori", "NCF", "Items", "Persetujuan"]);
     assert.equal(wb.getWorksheet("NCF")!.rowCount - 1, x.ncfs);
+    assert.equal(wb.getWorksheet("Items")!.rowCount - 1, x.items);
+    assert.equal(wb.getWorksheet("Persetujuan")!.rowCount - 1, x.approvals);
+    const signed = await q<{ n: number }>(pool, "select count(*)::int as n from ncf_approval where decision is not null");
+    assert.equal(x.approvals, signed[0].n, "one row per signature, every version");
+    // The figures match the dashboard: status counts add up to the NCFs, the summary carries the KPIs.
+    const perStatus = wb.getWorksheet("Per Status")!.getSheetValues().slice(2).reduce((t, r) => t + Number((r as unknown[])[2] ?? 0), 0);
+    assert.equal(perStatus, x.ncfs, "status rows add up to the NCF sheet");
+    const sum = wb.getWorksheet("Ringkasan")!.getSheetValues().map((r) => (r as unknown[] | undefined)?.slice(1, 3)).filter(Boolean) as unknown[][];
+    assert.ok(sum.some(([l, v]) => l === "Dibuat" && v === x.ncfs));
+    assert.ok(sum.some(([l, v]) => l === "Menunggu balasan" && v === d.kpi.waiting));
+    assert.equal(wb.getWorksheet("NCF")!.getRow(2).getCell(2).value !== "Closed", true, "status names in Bahasa");
     await assert.rejects(rep.dashboard(users.qc, { from: "2026-12-31", to: "2026-01-01" }), /starts after it ends/);
   });
 });

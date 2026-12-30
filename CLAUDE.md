@@ -73,6 +73,7 @@ about. `scripts/reset.ts` drops the `public` schema.
   classes mirror the shadcn variants for Server Action forms. Codes, quantities and dates in mono (`num`); badges only
   for states. The printed form (`print-form.tsx`) follows the paper form, not the app theme.
 - Each department sees only its NCF stages (`STATUSES_BY_ROLE` in `src/modules/ncf/visibility.ts`); keep lists, pages and exports on it.
+  The exception is Reports and its Excel workbook (`exportXlsx`): every role, all stages, Business Unit scope only (owner's decision).
 - Cache Components is off on purpose (`next.config.ts`); pages read the session and live data.
 - Forms go through `ActionForm`, which checks fields itself (`noValidate`): no browser validation bubbles.
 - `deploymentId` comes from `.deployment-id`, written by the Docker build, so open tabs reload after a deploy instead

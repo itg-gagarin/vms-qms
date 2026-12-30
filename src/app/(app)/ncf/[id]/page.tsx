@@ -31,6 +31,7 @@ const MESSAGES: Record<string, string> = {
   closed: "NCF closed.",
   sent: "Marked as sent. The supplier's response clock is running.",
   "returned-reply": "Supplier's reply recorded and the clock stopped. Verify it and close the NCF.",
+  cancelled: "NCF cancelled. It is void and is not sent; QC and the approvers are told your reason.",
   "receipt-recorded": "Supplier's receipt recorded now. It prints as stage 4, Diterima supplier.",
 };
 

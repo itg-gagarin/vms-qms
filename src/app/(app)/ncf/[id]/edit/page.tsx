@@ -3,6 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { ActionForm, Submit } from "@/components/ui/action-form";
 import { EvidenceList, ItemTable } from "@/components/ncf/ncf-document";
 import { EvidencePicker } from "@/components/ncf/evidence-picker";
+import { ManualItemPicker, SapItemPicker } from "@/components/ncf/item-picker";
+import { SupplierPicker } from "@/components/ncf/supplier-picker";
 import { Modal } from "@/components/ui/modal";
 import { ModalForm } from "@/components/ui/modal-form";
 import { PhoneActionBar } from "@/components/ui/phone-action-bar";
@@ -24,6 +26,7 @@ import {
   removeItemAction,
   saveHeaderAction,
   saveManualHeaderAction,
+  searchItemsAction,
   setPosAction,
   submitAction,
 } from "../../actions";
@@ -73,19 +76,7 @@ export default async function EditNcf({ params, searchParams }: { params: Promis
               <Field label={t("No. MRReg")}>{t("Manual (no MRReg)")}</Field>
               <Field label={t("Kode Vendor")}><span className="num">{d.supplier_code ?? "–"}</span></Field>
             </FieldGrid>
-            <div className="flex flex-wrap gap-4">
-              <div className="min-w-[260px] flex-[3_1_260px]">
-                <label htmlFor="supplier_name" className="label">{t("Nama Supplier")}</label>
-                <input id="supplier_name" name="supplier_name" list="supplier-list" required minLength={2} maxLength={200} defaultValue={d.supplier_name} autoComplete="off" className="input" />
-                <datalist id="supplier-list">
-                  {suppliers.map((x) => <option key={x.id} value={x.name}>{x.code ?? t("Not in SAP")}</option>)}
-                </datalist>
-              </div>
-              <div className="min-w-[160px] flex-1">
-                <label htmlFor="supplier_code" className="label">{t("Kode Vendor (if known)")}</label>
-                <input id="supplier_code" name="supplier_code" maxLength={20} defaultValue={d.supplier_code ?? ""} autoComplete="off" className="input num uppercase" />
-              </div>
-            </div>
+            <SupplierPicker suppliers={suppliers} initialId={d.supplier_id} />
             <div className="flex flex-wrap gap-4">
               <div className="min-w-[200px] flex-1">
                 <label htmlFor="po_no" className="label">{t("No. PO (optional, several allowed)")}</label>
@@ -154,64 +145,16 @@ export default async function EditNcf({ params, searchParams }: { params: Promis
           )}
         </ItemTable>
         {manual ? (
-          <ActionForm action={addManualItemAction} resetOnOk className="mt-4 flex flex-wrap items-end gap-3 rounded-md border border-border p-3">
+          <ActionForm action={addManualItemAction} resetOnOk className="mt-4 flex flex-col gap-3 rounded-md border border-border p-3">
             <input type="hidden" name="id" value={d.id} />
-            <div className="min-w-[220px] flex-[3_1_220px]">
-              <label htmlFor="item_name" className="label">{t("Nama Barang")}</label>
-              <input id="item_name" name="item_name" required minLength={2} maxLength={200} className="input" />
-            </div>
-            <div className="min-w-[140px] flex-1">
-              <label htmlFor="item_code" className="label">{t("Kode Barang (optional)")}</label>
-              <input id="item_code" name="item_code" maxLength={60} className="input num" />
-            </div>
-            <div className="w-24">
-              <label htmlFor="uom" className="label">{t("Satuan")}</label>
-              <input id="uom" name="uom" maxLength={20} className="input" placeholder="PCS" />
-            </div>
-            <div className="w-28">
-              <label htmlFor="qty_received" className="label">{t("Jml Datang")}</label>
-              <input id="qty_received" name="qty_received" inputMode="decimal" className="input text-right" />
-            </div>
-            <div className="w-28">
-              <label htmlFor="qty_sample" className="label">{t("Jml Sample")}</label>
-              <input id="qty_sample" name="qty_sample" inputMode="decimal" className="input text-right" />
-            </div>
-            <div className="w-28">
-              <label htmlFor="qty_defect" className="label">{t("Jml Cacat")}</label>
-              <input id="qty_defect" name="qty_defect" inputMode="decimal" required className="input text-right" />
-            </div>
-            <div className="w-28">
-              <label htmlFor="qty_return" className="label">{t("Qty Retur")}</label>
-              <input id="qty_return" name="qty_return" inputMode="decimal" defaultValue="0" className="input text-right" />
-            </div>
-            <Submit className="btn btn-commit">{t("+ Tambah barang")}</Submit>
+            <ManualItemPicker search={searchItemsAction} />
+            <div><Submit className="btn btn-commit">{t("+ Tambah barang")}</Submit></div>
           </ActionForm>
         ) : free.length > 0 ? (
-          <ActionForm action={addItemAction} resetOnOk className="mt-4 flex flex-wrap items-end gap-3 rounded-md border border-border p-3">
+          <ActionForm action={addItemAction} resetOnOk className="mt-4 flex flex-col gap-3 rounded-md border border-border p-3">
             <input type="hidden" name="id" value={d.id} />
-            <div className="min-w-[260px] flex-[3_1_260px]">
-              <label htmlFor="line_id" className="label">{t("Barang (dari MRReg)")}</label>
-              <select id="line_id" name="line_id" className="input" required>
-                {free.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {d.po_ids.length > 1 ? `PO ${l.po_no} · ` : ""}{l.item_code} · {l.item_name}{l.item_group ? ` · ${l.item_group}` : ""} · datang {l.qty_received} {l.uom === "-" ? "" : l.uom}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="w-28">
-              <label htmlFor="qty_sample" className="label">{t("Jml Sample")}</label>
-              <input id="qty_sample" name="qty_sample" inputMode="decimal" required className="input text-right" />
-            </div>
-            <div className="w-28">
-              <label htmlFor="qty_defect" className="label">{t("Jml Cacat")}</label>
-              <input id="qty_defect" name="qty_defect" inputMode="decimal" required className="input text-right" />
-            </div>
-            <div className="w-28">
-              <label htmlFor="qty_return" className="label">{t("Qty Retur")}</label>
-              <input id="qty_return" name="qty_return" inputMode="decimal" defaultValue="0" className="input text-right" />
-            </div>
-            <Submit className="btn btn-commit">{t("+ Tambah barang")}</Submit>
+            <SapItemPicker lines={free} showPo={d.po_ids.length > 1} />
+            <div><Submit className="btn btn-commit">{t("+ Tambah barang")}</Submit></div>
           </ActionForm>
         ) : (
           <p className="mt-3 text-sm text-muted-foreground">

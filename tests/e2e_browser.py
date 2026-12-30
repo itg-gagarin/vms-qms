@@ -30,6 +30,21 @@ def sign_approve(page):
     expect(page.get_by_text(re.compile(r"^Approved and signed\. "))).to_be_visible()
 
 
+def pick(page, field, text=None):
+    """Opens a searchable pick list (shadcn Combobox) and chooses the first option, or the one with this text."""
+    page.click(f"#{field}")
+    items = page.locator("[role=dialog] [cmdk-item], [data-slot=popover-content] [cmdk-item]")
+    (items.filter(has_text=text).first if text else items.first).click()
+
+
+def options(page, field):
+    """The options of a pick list, without the always-shown last row."""
+    page.click(f"#{field}")
+    texts = page.locator("[data-slot=popover-content] [cmdk-item]:not([data-value=__extra__])").all_inner_texts()
+    page.keyboard.press("Escape")
+    return texts
+
+
 def login(page, who, lang="en"):
     """Signs in; the flow checks English text, so the account is switched to English (Bahasa is the default)."""
     page.context.clear_cookies()
@@ -91,7 +106,11 @@ def main():
         print("created", no, ncf_url)
 
         # items: a defect above sample must be refused on screen
-        page.select_option("#line_id", index=0)
+        # Before an item is chosen its details show "–"; choosing fills them (code, PO, unit, Jumlah Datang)
+        page.click("button:visible:has-text('Tambah barang')")
+        expect(page.locator("div[role=alert]").first).to_contain_text("Barang")  # listed, and the list opens for it
+        page.locator("[data-slot=popover-content] [cmdk-item]", has_text="Black").first.click()
+        expect(page.get_by_text("RP.001.0008.0005.00419").first).to_be_visible()
         page.fill("#qty_sample", "32")
         page.fill("#qty_defect", "40")
         page.click("button:visible:has-text('Tambah barang')")
@@ -100,7 +119,7 @@ def main():
         page.fill("#qty_return", "100")
         page.click("button:visible:has-text('Tambah barang')")
         expect(page.locator("table").first).to_contain_text("RP.001.0008.0005.00419")
-        page.select_option("#line_id", index=0)
+        pick(page, "line_pick")
         page.fill("#qty_sample", "20")
         page.fill("#qty_defect", "20")
         page.fill("#qty_return", "65")
@@ -176,8 +195,8 @@ def main():
         page.locator("label", has_text="260010390").locator("input[name=po_id]").check()
         page.click("button:visible:has-text('Set PO')")
         expect(page.get_by_text("POs saved.")).to_be_visible()
-        assert page.locator("#line_id option").count() == 1, "only the chosen PO's line is offered"
-        page.select_option("#line_id", index=0)
+        assert len(options(page, "line_pick")) == 1, "only the chosen PO's line is offered"
+        pick(page, "line_pick")
         page.fill("#qty_sample", "10")
         page.fill("#qty_defect", "3")
         page.fill("#qty_return", "3")
@@ -265,7 +284,7 @@ def main():
         if page.get_by_role("button", name="Create NCF").count():
             page.click("button:visible:has-text('Create NCF')")
             page.wait_for_url(re.compile(r"/ncf/\d+/edit"))
-            opts = page.locator("#line_id option").all_inner_texts()
+            opts = options(page, "line_pick") if page.locator("#line_pick").count() else []
             print("real MRReg lines:", len(opts), opts[:2])
             shot(page, "10-real-mrreg-edit")
 
@@ -300,6 +319,8 @@ def main():
         page.goto(f"{BASE}/ncf/new")
         page.click("a:visible:has-text('Manual NCF (no MRReg)')")
         page.wait_for_url(re.compile(r"/ncf/new/manual$"))
+        assert len(options(page, "supplier_pick")) > 0, "suppliers are chosen from the list first"
+        pick(page, "supplier_pick", "Not in the list")
         page.fill("#supplier_name", "CV Uji Manual")
         page.click("button:visible:has-text('Create manual NCF')")
         page.wait_for_url(re.compile(r"/ncf/\d+/edit"))
@@ -307,10 +328,19 @@ def main():
         page.fill("#po_no", "PO-LOKAL-01")
         page.click("button:visible:has-text('Save section A')")
         expect(page.get_by_text("Saved.").first).to_be_visible()
+        pick(page, "item_pick", "Not in the list")
         page.fill("#item_name", "Kain jok abu")
         page.fill("#qty_defect", "4")
         page.click("button:visible:has-text('Tambah barang')")
         expect(page.get_by_text("Item added.")).to_be_visible()
+        # An item found in the item list: searched, picked, its code and unit filled in for QC
+        page.click("#item_pick")
+        page.locator("[data-slot=popover-content] [cmdk-input]").fill("tombu")
+        page.locator("[data-slot=popover-content] [cmdk-item]", has_text="Tombu").first.click()
+        expect(page.get_by_text("RP.001.0008.0005.00419").first).to_be_visible()
+        page.fill("#qty_defect", "2")
+        page.click("button:visible:has-text('Tambah barang')")
+        expect(page.locator("table").first).to_contain_text("RP.001.0008.0005.00419")
         page.fill("#problem_desc", "Kain jok belang setelah dicuci, warna tidak rata.")
         page.locator("label", has_text="Warna / finishing tidak sesuai").locator("input").check()
         page.click("button:visible:has-text('Save sections C, D and F')")
@@ -341,8 +371,9 @@ def main():
         page.click("button:visible:has-text('Cancel NCF')")
         page.fill("#cancel-reason", "Barang sudah sesuai spesifikasi PO, dicek ulang dengan PPIC.")
         page.click("[role=dialog] button:has-text('Cancel NCF')")
-        page.wait_for_url(re.compile(r"/outbox\?msg=cancelled"))
+        page.wait_for_url(re.compile(r"/ncf/\d+\?msg=cancelled"))
         expect(page.get_by_text("NCF cancelled.")).to_be_visible()
+        expect(page.get_by_text(re.compile("Cancelled by .*: Barang sudah sesuai"))).to_be_visible()
         login(page, "qc")
         page.goto(url3)
         expect(page.get_by_text(re.compile("Cancelled by .*: Barang sudah sesuai"))).to_be_visible()

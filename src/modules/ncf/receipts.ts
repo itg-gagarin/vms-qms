@@ -1,5 +1,5 @@
 // Goods receipts (MRReg) from SAP: the open-receipt list QC raises NCFs from, and a draft's PO and item choices.
-import { roleScopes, type Actor } from "@/platform/access";
+import { requireRole, roleScopes, type Actor } from "@/platform/access";
 import type { Db } from "@/platform/db";
 import { one, pool, q } from "@/platform/db";
 
@@ -101,4 +101,17 @@ export async function problemCategories() {
 export async function supplierChoices() {
   return q<{ id: number; name: string; code: string | null }>(
     pool, "select id, name, sap_vendor_code as code from supplier where status not in ('REMOVED') order by name limit 5000");
+}
+
+/** Items of the item master matching a search, for a manual NCF (QC only; at least 2 characters). */
+export async function searchItems(actor: Actor, term: string) {
+  requireRole(actor, "QC_INSPECTOR");
+  const t = term.trim();
+  if (t.length < 2) return [];
+  return q<{ id: number; code: string; name: string; uom: string; item_group: string | null }>(
+    pool,
+    `select id, sap_material_code as code, description as name, uom, item_group from item
+     where description ilike $1 or sap_material_code ilike $1 order by description limit 30`,
+    [`%${t.replace(/[%_\\]/g, (m) => "\\" + m)}%`],
+  );
 }

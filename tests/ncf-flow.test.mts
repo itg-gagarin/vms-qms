@@ -345,7 +345,7 @@ describe("Access rules", () => {
     };
     await only("qc", ["DRAFT", "WAITING_APPROVAL", "CLOSED", "VOID"]);
     await only("qcm", ["WAITING_APPROVAL", "APPROVED", "CLOSED", "VOID"]);
-    await only("pur", ["APPROVED", "SENT", "RESPONDED", "CLOSED"]);
+    await only("pur", ["APPROVED", "SENT", "RESPONDED", "CLOSED", "VOID"]);
     // Asking for a status outside the department's stages returns nothing, not an error.
     assert.equal((await ncf.listNcf(users.pur, "all", "DRAFT")).length, 0);
   });

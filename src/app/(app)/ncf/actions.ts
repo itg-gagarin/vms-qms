@@ -199,6 +199,7 @@ export async function addManualItemAction(_: ActionState, d: FormData) {
   const user = await requireUser();
   return run(async () => {
     await ncf.addManualItem(user, id(d), {
+      itemId: Number(d.get("item_id")) || undefined,
       code: s(d, "item_code"),
       name: s(d, "item_name"),
       uom: s(d, "uom"),
@@ -220,7 +221,7 @@ export async function cancelNcfAction(_: ActionState, d: FormData): Promise<Acti
     if (e instanceof AppError) return { error: e.message };
     throw e;
   }
-  redirect("/outbox?msg=cancelled");
+  redirect(`/ncf/${id(d)}?msg=cancelled`);
 }
 
 export async function closeAction(_: ActionState, d: FormData): Promise<ActionState> {
@@ -232,4 +233,15 @@ export async function closeAction(_: ActionState, d: FormData): Promise<ActionSt
     throw e;
   }
   redirect(`/ncf/${id(d)}?msg=closed`);
+}
+
+/** The item master search behind the manual NCF's item picker. */
+export async function searchItemsAction(term: string) {
+  const user = await requireUser();
+  try {
+    return await ncf.searchItems(user, term);
+  } catch (e) {
+    if (e instanceof AppError) return [];
+    throw e;
+  }
 }

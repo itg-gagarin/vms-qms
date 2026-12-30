@@ -7,6 +7,7 @@ import { hasRole, roleScopes } from "@/platform/access";
 import { selectedBu, unitsFor } from "@/platform/business-units";
 import { supplierChoices } from "@/modules/ncf";
 import { createManualDraftAction } from "../../actions";
+import { SupplierPicker } from "@/components/ncf/supplier-picker";
 import { getT } from "@/platform/i18n-server";
 
 /**
@@ -43,22 +44,7 @@ export default async function NewManualNcf() {
           ) : (
             <input type="hidden" name="bu_id" value={units[0]?.id ?? ""} />
           )}
-          <div className="flex flex-wrap gap-4">
-            <div className="min-w-[260px] flex-[3_1_260px]">
-              <label htmlFor="supplier_name" className="label">{t("Nama Supplier")}</label>
-              <input id="supplier_name" name="supplier_name" list="supplier-list" required minLength={2} maxLength={200} autoComplete="off" className="input" autoFocus />
-              <datalist id="supplier-list">
-                {suppliers.map((s) => <option key={s.id} value={s.name}>{s.code ?? t("Not in SAP")}</option>)}
-              </datalist>
-            </div>
-            <div className="min-w-[160px] flex-1">
-              <label htmlFor="supplier_code" className="label">{t("Kode Vendor (if known)")}</label>
-              <input id="supplier_code" name="supplier_code" maxLength={20} autoComplete="off" className="input num uppercase" />
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t("Pick a supplier from the list or type a new one. A new one is kept in Supplier Master, marked as not from SAP.")}
-          </p>
+          <SupplierPicker suppliers={suppliers} />
           <div><Submit className="btn btn-advance">{t("Create manual NCF")}</Submit></div>
         </ActionForm>
       </Section>

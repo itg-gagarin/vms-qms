@@ -10,8 +10,9 @@ const ALL_STATUSES: NcfStatus[] = ["DRAFT", "WAITING_APPROVAL", "APPROVED", "SEN
 export const STATUSES_BY_ROLE: Record<Role, NcfStatus[]> = {
   QC_INSPECTOR: ["DRAFT", "WAITING_APPROVAL", "CLOSED", "VOID"],
   NCF_APPROVER: ["WAITING_APPROVAL", "APPROVED", "CLOSED", "VOID"],
-  PURCHASING: ["APPROVED", "SENT", "RESPONDED", "CLOSED"],
-  PCH_DIV_HEAD: ["APPROVED", "SENT", "RESPONDED", "CLOSED"],
+  // Void too: Purchasing cancels approved NCFs that do not hold up, and keeps seeing them (owner's decision, 30 Dec 2026).
+  PURCHASING: ["APPROVED", "SENT", "RESPONDED", "CLOSED", "VOID"],
+  PCH_DIV_HEAD: ["APPROVED", "SENT", "RESPONDED", "CLOSED", "VOID"],
   AUDITOR: ALL_STATUSES,
   SUPER_ADMIN: ALL_STATUSES,
 };

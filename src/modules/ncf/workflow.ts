@@ -130,12 +130,22 @@ export async function updateManualHeader(actor: Actor, id: number, f: ManualHead
   });
 }
 
-export type ManualItemInput = { code: string; name: string; uom: string; received: unknown; sample: unknown; defect: unknown; ret: unknown };
+export type ManualItemInput = {
+  /** An item of the item master, when QC found it there; its code, name and unit are then taken from it. */
+  itemId?: number;
+  code: string; name: string; uom: string; received: unknown; sample: unknown; defect: unknown; ret: unknown;
+};
 
-/** An item typed on a manual draft: name and defect quantity required; code, unit, received, sample and return optional. */
+/** An item on a manual draft, picked from the item master or typed: name and defect quantity required, the rest optional. */
 export async function addManualItem(actor: Actor, id: number, f: ManualItemInput) {
   return tx(async (c) => {
     await manualDraft(c, actor, id);
+    if (f.itemId) {
+      const it = await one<{ code: string; name: string; uom: string }>(c,
+        "select sap_material_code as code, description as name, uom from item where id = $1", [f.itemId]);
+      if (!it) throw new AppError("Item not found.", 404);
+      f = { ...f, code: it.code, name: it.name, uom: it.uom === "-" ? "" : it.uom };
+    }
     const name = f.name.trim();
     if (name.length < 2 || name.length > 200) throw new AppError("Nama Barang is required.");
     const opt = (v: unknown) => (v === "" || v === undefined || v === null ? null : num(v));
@@ -146,9 +156,9 @@ export async function addManualItem(actor: Actor, id: number, f: ManualItemInput
     if (sample !== null && received !== null && sample > received) throw new AppError("Jumlah Sample cannot be more than Jumlah Datang.");
     if (!(ret >= 0) || (received !== null && ret > received)) throw new AppError("Qty Retur cannot be more than Jumlah Datang.");
     await c.query(
-      `insert into ncf_item(ncf_id, item_code, item_name, uom, qty_received, qty_sample, qty_defect, qty_return)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [id, f.code.trim().slice(0, 60) || null, name, f.uom.trim().slice(0, 20) || null, received, sample, defect, ret],
+      `insert into ncf_item(ncf_id, item_id, item_code, item_name, uom, qty_received, qty_sample, qty_defect, qty_return)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [id, f.itemId || null, f.code.trim().slice(0, 60) || null, name, f.uom.trim().slice(0, 20) || null, received, sample, defect, ret],
     );
     await audit(c, { entity: "ncf", entityId: id, action: "ADD_ITEM", newValue: name, actorType: "USER", actorId: actor.id });
   });

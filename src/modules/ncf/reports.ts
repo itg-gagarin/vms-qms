@@ -124,6 +124,17 @@ const GOODS: Record<string, string> = { HOLD: "Hold (wait for confirmation)", FA
  * "Approvals", one row per signature on every version). English only, for everyone (owner's decision); the data
  * stays as entered (supplier names, problem descriptions, comments).
  */
+/**
+ * How a Void NCF ended, from its reason: cancelled by Purchasing after checking (cancelNcf), or rejected by an
+ * approver (decide). The workbook shows this in place of plain "Void".
+ */
+export function voidLabel(reason: unknown) {
+  const r = typeof reason === "string" ? reason : "";
+  if (r.startsWith("Cancelled by ")) return "Cancelled (Purchasing)";
+  if (r.startsWith("Rejected by ")) return "Rejected (approver)";
+  return "Void";
+}
+
 export async function exportXlsx(actor: Actor, f: ReportFilter) {
   requireRole(actor, REPORT_ROLES);
   const d = await dashboard(actor, f);
@@ -159,7 +170,7 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
   );
   const items = await q<Record<string, unknown>>(
     pool,
-    `select n.ncf_no, n.status, s.name as supplier, coalesce(po.po_no, n.manual_po_no) as po_no, coalesce(i.sap_material_code, ni.item_code) as item_code,
+    `select n.ncf_no, n.status, n.void_reason, s.name as supplier, coalesce(po.po_no, n.manual_po_no) as po_no, coalesce(i.sap_material_code, ni.item_code) as item_code,
             coalesce(i.description, ni.item_name) as item_name, coalesce(i.uom, ni.uom) as uom,
             ni.qty_received, ni.qty_sample, ni.qty_defect, round(100.0 * ni.qty_defect / nullif(ni.qty_sample, 0), 1)::float as defect_pct, ni.qty_return
      from ncf_item ni join ncf n on n.id = ni.ncf_id join supplier s on s.id = n.supplier_id left join item i on i.id = ni.item_id
@@ -171,7 +182,7 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
 
   const approvals = await q<Record<string, unknown>>(
     pool,
-    `select n.ncf_no, n.status, s.name as supplier, v.version_no, a.step_no,
+    `select n.ncf_no, n.status, n.void_reason, s.name as supplier, v.version_no, a.step_no,
             case when a.step_no = 0 then 'QC' else coalesce(cs.approver_title, a.signer_position) end as step,
             a.signer_name, a.signer_position, a.decision, a.comment, v.submitted_at, a.decided_at,
             working_days_between(v.submitted_at, a.decided_at) as wd
@@ -229,7 +240,7 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
     for (const r of data) {
       ws.addRow(Object.fromEntries(cols.map(([k]) => {
         const v = r[k];
-        if (k === "status") return [k, STATUS_LABEL[v as NcfStatus] ?? v];
+        if (k === "status") return [k, v === "VOID" ? voidLabel(r.void_reason) : STATUS_LABEL[v as NcfStatus] ?? v];
         if (k === "goods_status") return [k, GOODS[v as string] ?? v ?? ""];
         if (k === "source") return [k, v === "MANUAL" ? "Manual" : "SAP"];
         // Excel has no time zone: write WIB wall-clock time, and plain dates as dates.
@@ -264,7 +275,7 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
     ["link_generated_at", "Sent to Supplier (clock starts)", 22], ["returned_at", "Reply Received (clock stops)", 22],
     ["response_working_days", "Response (working days)", 14], ["waiting_working_days", "Waiting (working days)", 14],
     ["reply_files", "Supplier Reply Files", 12], ["closed_at", "Closed At", 16], ["closed_by", "Closed By", 16],
-    ["void_reason", "Void Reason", 30],
+    ["void_reason", "Cancel / Reject Reason", 40],
   ], rows);
   sheet("Items", [
     ["ncf_no", "NCF No.", 14], ["status", "Status", 22], ["supplier", "Supplier", 26], ["po_no", "PO No.", 14],

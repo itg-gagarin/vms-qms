@@ -67,6 +67,13 @@ describe("Manual NCF: no MRReg or PO", () => {
     await assert.rejects(ncf.addManualItem(users.qc, id, { code: "", name: "Kain", uom: "", received: "10", sample: "", defect: "2", ret: "11" }), /Qty Retur/);
     await ncf.addManualItem(users.qc, id, { code: "", name: "Kain jok abu", uom: "M", received: "", sample: "", defect: "4", ret: "" });
     await ncf.addManualItem(users.qc, id, { code: "KJ-02", name: "Kain jok hitam", uom: "M", received: "120", sample: "20", defect: "5", ret: "5" });
+    // Found in the item master: picked, linked, its code and name taken from there (what was typed is ignored).
+    await assert.rejects(ncf.searchItems(users.pur, "tombu"), /role/);
+    assert.deepEqual(await ncf.searchItems(users.qc, "t"), [], "at least 2 characters");
+    const [master] = await ncf.searchItems(users.qc, "tombu spindle");
+    assert.ok(master, "the item master is searched by name");
+    assert.equal((await ncf.searchItems(users.qc, master.code))[0]?.id, master.id, "and by code");
+    await ncf.addManualItem(users.qc, id, { itemId: master.id, code: "x", name: "x", uom: "x", received: "", sample: "", defect: "1", ret: "" });
     // SAP-only actions are refused on a manual NCF, and the other way round.
     await assert.rejects(ncf.setPos(users.qc, id, [1]), /manual NCF/);
     await assert.rejects(ncf.addItem(users.qc, id, 1, 1, 1, 0), /manual NCF/);
@@ -76,7 +83,10 @@ describe("Manual NCF: no MRReg or PO", () => {
     assert.deepEqual(d.items.map((i) => [i.item_name, i.item_code, i.qty_received, i.qty_sample, i.qty_defect]), [
       ["Kain jok abu", null, null, null, 4],
       ["Kain jok hitam", "KJ-02", 120, 20, 5],
+      [master.name, master.code, null, null, 1],
     ]);
+    const linked = await one<{ item_id: number }>(pool, "select item_id::int from ncf_item where ncf_id = $1 and item_id is not null", [id]);
+    assert.equal(linked!.item_id, master.id);
   });
 
   test("signed, approved and on the API with its typed data; the snapshot says MANUAL", async () => {
@@ -125,14 +135,26 @@ describe("Purchasing cancels an approved NCF after checking it", () => {
     await assert.rejects(ncf.cancelNcf(users.pur, id, "salah"), /10 to 1,000/);
     await ncf.cancelNcf(users.pch, id, "Barang sudah sesuai spesifikasi PO, dicek ulang bersama PPIC.");
 
-    const d = await ncf.getNcf(users.qc, id);
-    assert.equal(d.status, "VOID");
+    const d = await ncf.getNcf(users.pur, id);
+    assert.equal(d.status, "VOID", "Purchasing still sees the NCF it cancelled");
+    assert.ok((await ncf.listNcf(users.pur, "all", "VOID")).some((r) => r.id === id));
     assert.match(d.void_reason!, /^Cancelled by .+: Barang sudah sesuai spesifikasi PO/);
     const trail = await ncf.auditTrail(id);
     assert.ok(trail.some((a) => a.action === "CANCEL"));
     const told = await q<{ recipient_user_id: number }>(pool,
       "select recipient_user_id::int from notification_outbox where event = 'NCF_CANCELLED' and ref_id = $1 order by 1", [id]);
     assert.deepEqual(told.map((r) => r.recipient_user_id).sort(), [users.qc.id, users.qcm.id, users.whs.id, users.gm.id].sort());
+    // The workbook says how it ended: cancelled by Purchasing, with the reason.
+    const { buffer } = await ncf.exportXlsx(users.pur, { from: "2026-01-01", to: "2026-12-31" });
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(new Uint8Array(buffer).buffer);
+    const rows = wb.getWorksheet("NCFs")!.getSheetValues().filter(Boolean) as unknown[][];
+    const head = rows[0];
+    const row = rows.find((r) => r.includes(d.ncf_no))!;
+    assert.equal(row[head.indexOf("Status")], "Cancelled (Purchasing)");
+    assert.match(String(row[head.indexOf("Cancel / Reject Reason")]), /Barang sudah sesuai spesifikasi PO/);
+    assert.equal(ncf.voidLabel("Rejected by GM: bukan cacat"), "Rejected (approver)");
     // Once void it cannot be cancelled again or sent.
     await assert.rejects(ncf.cancelNcf(users.pur, id, "Barang sudah sesuai spesifikasi."), /status|Void/i);
     await assert.rejects(ncf.markSent(users.pur, id, new Date()), /status|Void/i);

@@ -15,11 +15,15 @@ export type NcfRow = {
   bu_name: string;
   supplier_id: number;
   supplier_name: string;
-  supplier_code: string;
+  supplier_code: string | null;
+  /** SAP: raised from an MRReg; MANUAL: no MRReg or PO, typed by QC (migration 018). */
+  source: "SAP" | "MANUAL";
   mrreg_id: number | null;
   mrreg_no: string | null;
-  po_id: number | null;
+  /** The NCF's POs: the chosen POs of its MRReg (ncf_po), or the numbers typed on a manual NCF. */
+  po_ids: number[];
   po_no: string | null;
+  manual_po_no: string | null;
   status: NcfStatus;
   current_version: number;
   sj_no: string | null;
@@ -29,8 +33,10 @@ export type NcfRow = {
   inspect_time: string;
   goods_status: string | null;
   hold_note: string | null;
-  problem_category_id: number | null;
+  /** The reasons, in Bahasa ("; " between them), and the same in English for English prints. */
+  problem_category_ids: number[];
   problem_category: string | null;
+  problem_category_en: string | null;
   problem_desc: string | null;
   follow_up: string | null;
   approved_at: Date | null;
@@ -45,19 +51,20 @@ export type NcfRow = {
 
 export const NCF_SELECT = `
   select n.id, n.ncf_no, n.bu_id, b.name as bu_name, n.supplier_id, s.name as supplier_name, s.sap_vendor_code as supplier_code,
-         n.mrreg_id, m.mrreg_no, n.po_id, po.po_no, n.status, n.current_version,
+         n.source, n.mrreg_id, m.mrreg_no,
+         array(select x.po_id::int from ncf_po x where x.ncf_id = n.id order by x.po_id) as po_ids,
+         ncf_po_nos(n.id) as po_no, n.manual_po_no, n.status, n.current_version,
          coalesce(n.sj_no, m.sj_no) as sj_no, coalesce(n.sj_date, m.sj_date) as sj_date,
          coalesce(n.receipt_date, m.receipt_date) as receipt_date,
          n.inspect_date, to_char(n.inspect_time, 'HH24:MI') as inspect_time, n.goods_status, n.hold_note,
-         n.problem_category_id, pc.name as problem_category, n.problem_desc, n.follow_up,
+         array(select x.problem_category_id::int from ncf_problem_category x where x.ncf_id = n.id order by 1) as problem_category_ids,
+         ncf_reasons(n.id) as problem_category, ncf_reasons(n.id, true) as problem_category_en, n.problem_desc, n.follow_up,
          n.approved_at, n.closed_at, cu.name as closed_by_name, n.closure_note, n.void_reason,
          n.created_at, n.created_by, u.name as created_by_name
   from ncf n
   join business_unit b on b.id = n.bu_id
   join supplier s on s.id = n.supplier_id
   left join mrreg m on m.id = n.mrreg_id
-  left join purchase_order po on po.id = n.po_id
-  left join problem_category pc on pc.id = n.problem_category_id
   left join app_user u on u.id = n.created_by
   left join app_user cu on cu.id = n.closed_by`;
 
@@ -100,19 +107,20 @@ export async function loadDetails(db: Db, n: NcfRow) {
   const items = () => q<{
     id: number;
     mrreg_line_id: number | null;
-    item_code: string;
+    item_code: string | null;
     item_name: string;
-    uom: string;
+    uom: string | null;
     po_no: string | null;
-    qty_received: number;
-    qty_sample: number;
+    /** Manual items may leave these out. */
+    qty_received: number | null;
+    qty_sample: number | null;
     qty_defect: number;
     qty_return: number;
   }>(
     db,
-    `select ni.id, ni.mrreg_line_id, i.sap_material_code as item_code, i.description as item_name, i.uom, po.po_no,
-            ni.qty_received, ni.qty_sample, ni.qty_defect, ni.qty_return
-     from ncf_item ni join item i on i.id = ni.item_id
+    `select ni.id, ni.mrreg_line_id, coalesce(i.sap_material_code, ni.item_code) as item_code, coalesce(i.description, ni.item_name) as item_name,
+            coalesce(i.uom, ni.uom) as uom, po.po_no, ni.qty_received, ni.qty_sample, ni.qty_defect, ni.qty_return
+     from ncf_item ni left join item i on i.id = ni.item_id
      left join mrreg_line ml on ml.id = ni.mrreg_line_id
      left join po_line pl on pl.id = ml.po_line_id
      left join purchase_order po on po.id = pl.po_id

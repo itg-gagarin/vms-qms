@@ -84,7 +84,7 @@ async function main() {
     if (!supplierId.has(vendor)) {
       const id = (await c.query(
         `insert into supplier(sap_vendor_code, name) values ($1,$2)
-         on conflict (sap_vendor_code) do update set name = excluded.name returning id`,
+         on conflict (sap_vendor_code) do update set name = excluded.name, source = 'SAP' returning id`,
         [vendor, text(r["Vendor Name"]) || vendor],
       )).rows[0].id;
       supplierId.set(vendor, id);

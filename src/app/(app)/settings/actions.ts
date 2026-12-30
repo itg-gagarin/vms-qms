@@ -112,7 +112,7 @@ export const saveWorkflowAction = async (_: ActionState, d: FormData) =>
   run("Saved. New values apply from now on.", (u) => adm.saveWorkflow(u, Object.fromEntries(adm.WORKFLOW_KEYS.map((k) => [k.key, s(d, k.key)]))));
 
 export const saveCategoryAction = async (_: ActionState, d: FormData) =>
-  run("Saved.", (u) => adm.saveCategory(u, n(d, "id"), s(d, "name"), d.get("id") ? s(d, "active") === "on" : true));
+  run("Saved.", (u) => adm.saveCategory(u, n(d, "id"), s(d, "name"), d.get("id") ? s(d, "active") === "on" : true, s(d, "name_en")));
 
 export const setHolidayAction = async (_: ActionState, d: FormData) =>
   run(s(d, "holiday") === "1" ? "Holiday added. It no longer counts as a working day." : "Back to a working day.", (u) =>

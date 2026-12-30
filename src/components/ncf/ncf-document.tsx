@@ -7,7 +7,7 @@ import { getT } from "@/platform/i18n-server";
 /** Part 1 (sections A to F), read-only. Used on the internal page and the supplier page, so both look the same. */
 export function NcfPart1({ d, fileHref }: { d: NcfDetail; fileHref: (fileId: number) => string }) {
   const totals = d.items.reduce(
-    (t, i) => ({ r: t.r + i.qty_received, s: t.s + i.qty_sample, c: t.c + i.qty_defect, x: t.x + i.qty_return }),
+    (t, i) => ({ r: t.r + (i.qty_received ?? 0), s: t.s + (i.qty_sample ?? 0), c: t.c + i.qty_defect, x: t.x + i.qty_return }),
     { r: 0, s: 0, c: 0, x: 0 },
   );
   const files = d.evidence.filter((e) => e.capa_response_id === null);
@@ -20,7 +20,7 @@ export function NcfPart1({ d, fileHref }: { d: NcfDetail; fileHref: (fileId: num
           <Field label="Business Unit">{d.bu_name}</Field>
           <Field label="Nama Supplier">{d.supplier_name}</Field>
           <Field label="Kode Vendor"><span className="num">{d.supplier_code}</span></Field>
-          <Field label="No. MRReg"><span className="num">{d.mrreg_no}</span></Field>
+          <Field label="No. MRReg">{d.source === "MANUAL" ? "Manual (tanpa MRReg)" : <span className="num">{d.mrreg_no}</span>}</Field>
           <Field label="No. PO"><span className="num">{poNos}</span></Field>
           <Field label="No. SJ"><span className="num">{d.sj_no}</span></Field>
           <Field label="Tanggal SJ"><span className="num">{fmtDate(d.sj_date)}</span></Field>
@@ -57,10 +57,11 @@ export function NcfPart1({ d, fileHref }: { d: NcfDetail; fileHref: (fileId: num
 export async function ItemTable({ d, totals, children }: { d: NcfDetail; totals?: { r: number; s: number; c: number; x: number }; children?: (itemId: number) => React.ReactNode }) {
   const tr = await getT();
   const t = totals ?? d.items.reduce(
-    (a, i) => ({ r: a.r + i.qty_received, s: a.s + i.qty_sample, c: a.c + i.qty_defect, x: a.x + i.qty_return }),
+    (a, i) => ({ r: a.r + (i.qty_received ?? 0), s: a.s + (i.qty_sample ?? 0), c: a.c + i.qty_defect, x: a.x + i.qty_return }),
     { r: 0, s: 0, c: 0, x: 0 },
   );
-  const pct = (c: number, s: number) => (s ? Math.round((c / s) * 100) : 0);
+  // A manual item may leave Jumlah Sample out: no % Cacat then.
+  const pct = (c: number, s: number | null) => (s ? `${Math.round((c / s) * 100)}%` : "–");
   return (
     // The layout follows the width of the card it sits in (container query), not the screen: next to the
     // signatures column the card is narrow even on a laptop, so items show as cards until the card is 1024px wide.
@@ -114,7 +115,7 @@ export async function ItemTable({ d, totals, children }: { d: NcfDetail; totals?
               <td className="num text-right">{i.qty_received}</td>
               <td className="num text-right">{i.qty_sample}</td>
               <td className="num text-right">{i.qty_defect}</td>
-              <td className="num text-right">{pct(i.qty_defect, i.qty_sample)}%</td>
+              <td className="num text-right">{pct(i.qty_defect, i.qty_sample)}</td>
               <td className="num text-right">{i.qty_return}</td>
               {children && <td className="text-right">{children(i.id)}</td>}
             </tr>
@@ -127,7 +128,7 @@ export async function ItemTable({ d, totals, children }: { d: NcfDetail; totals?
               <td className="num text-right">{t.r}</td>
               <td className="num text-right">{t.s}</td>
               <td className="num text-right">{t.c}</td>
-              <td className="num text-right">{pct(t.c, t.s)}%</td>
+              <td className="num text-right">{pct(t.c, t.s)}</td>
               <td className="num text-right">{t.x}</td>
               {children && <td />}
             </tr>
@@ -138,10 +139,10 @@ export async function ItemTable({ d, totals, children }: { d: NcfDetail; totals?
   );
 }
 
-function Qty({ r, s, c, x, p }: { r: number; s: number; c: number; x: number; p: number }) {
+function Qty({ r, s, c, x, p }: { r: number | null; s: number | null; c: number; x: number; p: string }) {
   return (
     <dl className="mt-2 grid grid-cols-4 gap-2 text-center">
-      {([["Datang", r], ["Sample", s], ["Cacat", `${c} · ${p}%`], ["Retur", x]] as const).map(([k, v]) => (
+      {([["Datang", r ?? "–"], ["Sample", s ?? "–"], ["Cacat", `${c} · ${p}`], ["Retur", x]] as const).map(([k, v]) => (
         <div key={k} className="rounded-sm bg-muted/50 px-1 py-1.5">
           <dt className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{k}</dt>
           <dd className="num text-[13px] font-semibold">{v}</dd>

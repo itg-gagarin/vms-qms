@@ -22,8 +22,8 @@ export async function verifyDocument(code: string, viewer: Actor | null, ip: str
   );
   const items = await q<{ item_code: string; item_name: string; qty_received: number; qty_sample: number; qty_defect: number; qty_return: number }>(
     pool,
-    `select i.sap_material_code as item_code, i.description as item_name, ni.qty_received, ni.qty_sample, ni.qty_defect, ni.qty_return
-     from ncf_item ni join item i on i.id = ni.item_id where ni.ncf_id = $1 order by ni.id`,
+    `select coalesce(i.sap_material_code, ni.item_code) as item_code, coalesce(i.description, ni.item_name) as item_name, ni.qty_received, ni.qty_sample, ni.qty_defect, ni.qty_return
+     from ncf_item ni left join item i on i.id = ni.item_id where ni.ncf_id = $1 order by ni.id`,
     [v.ncf_id],
   );
   const approvals = await q<{ step_no: number; signer_name: string; signer_position: string; decision: string | null; decided_at: Date | null }>(

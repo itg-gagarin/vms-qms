@@ -162,41 +162,41 @@ type Case = {
 // 30 NCFs. r is the receipt index (0 to 43; supplier = r mod 8); receipts left without an NCF stay in the Open list.
 const CASES: Case[] = [
   // Closed: July to August, replies from 1 to 9 working days
-  { r: 0, target: "CLOSED", cat: "Damaged", goods: "FAILED", desc: "Karton sobek di sisi lipatan, tidak kuat menahan tumpukan 5 box.", follow: "Retur karton sobek, minta penggantian.", q: [[40, 9, 9]], reply: 1 },
-  { r: 1, target: "CLOSED", cat: "Dimension", goods: "FAILED", desc: "Diameter cup engsel 33.6 mm, spesifikasi 35 mm ± 0.2.", follow: "Retur seluruh engsel tidak sesuai ukuran.", q: [[50, 50, 120], [20, 2, 2], [10, 1, 1]], reply: 4 },
-  { r: 2, target: "CLOSED", cat: "Damaged", goods: "FAILED", desc: "Permukaan MDF tergores dan sudut pecah akibat penanganan saat bongkar.", follow: "Retur lembar rusak.", q: [[30, 6, 6], [20, 3, 3]], reply: 7 },
-  { r: 3, target: "CLOSED", cat: "Other", goods: "OTHER", desc: "Viskositas cat 95 KU, spesifikasi 80 to 90 KU. Hasil semprot meleleh.", follow: "Pakai dengan tambahan thinner sesuai arahan TS; minta CoA tiap batch.", q: [[3, 3, 0]], reply: 2 },
-  { r: 5, target: "CLOSED", cat: "Quantity short", goods: "OTHER", desc: "V-belt per pak berisi 9 pcs, label 10 pcs (sample 10 pak).", follow: "Klaim kekurangan, dikirim susulan.", q: [[10, 10, 0]], reply: 3 },
-  { r: 6, target: "CLOSED", cat: "Wrong item", goods: "FAILED", desc: "Handle warna silver, PO menyebut gold.", follow: "Retur seluruh handle.", q: [[32, 32, 240]], reply: 9 },
-  { r: 8, target: "CLOSED", cat: "Printing / finishing", goods: "FAILED", desc: "Sablon logo pada karton buram dan bergeser 5 mm.", follow: "Retur karton cacat sablon.", q: [[50, 14, 14]], reply: 1 },
-  { r: 10, target: "CLOSED", cat: "Dimension", goods: "FAILED", desc: "Tebal MDF 17.2 mm, spesifikasi 18 mm ± 0.3.", follow: "Retur seluruh lot.", q: [[20, 20, 300]], reply: 6 },
-  { r: 11, target: "CLOSED", cat: "Damaged", goods: "HOLD", hold: "Ditahan di karantina; dicek ulang setelah 24 jam, 4 pail bocor.", desc: "Tutup pail penyok, 4 pail bocor.", follow: "Retur 4 pail bocor setelah konfirmasi.", q: [[10, 4, 4]], reply: 2 },
-  { r: 14, target: "CLOSED", cat: "Printing / finishing", goods: "FAILED", desc: "Lapisan gold handle tergores, 12 dari 50 sample.", follow: "Retur handle tergores.", q: [[50, 12, 12]], reply: 5 },
+  { r: 0, target: "CLOSED", cat: "Rusak / cacat", goods: "FAILED", desc: "Karton sobek di sisi lipatan, tidak kuat menahan tumpukan 5 box.", follow: "Retur karton sobek, minta penggantian.", q: [[40, 9, 9]], reply: 1 },
+  { r: 1, target: "CLOSED", cat: "Dimensi tidak sesuai", goods: "FAILED", desc: "Diameter cup engsel 33.6 mm, spesifikasi 35 mm ± 0.2.", follow: "Retur seluruh engsel tidak sesuai ukuran.", q: [[50, 50, 120], [20, 2, 2], [10, 1, 1]], reply: 4 },
+  { r: 2, target: "CLOSED", cat: "Rusak / cacat", goods: "FAILED", desc: "Permukaan MDF tergores dan sudut pecah akibat penanganan saat bongkar.", follow: "Retur lembar rusak.", q: [[30, 6, 6], [20, 3, 3]], reply: 7 },
+  { r: 3, target: "CLOSED", cat: "Lainnya", goods: "OTHER", desc: "Viskositas cat 95 KU, spesifikasi 80 to 90 KU. Hasil semprot meleleh.", follow: "Pakai dengan tambahan thinner sesuai arahan TS; minta CoA tiap batch.", q: [[3, 3, 0]], reply: 2 },
+  { r: 5, target: "CLOSED", cat: "Jumlah kurang", goods: "OTHER", desc: "V-belt per pak berisi 9 pcs, label 10 pcs (sample 10 pak).", follow: "Klaim kekurangan, dikirim susulan.", q: [[10, 10, 0]], reply: 3 },
+  { r: 6, target: "CLOSED", cat: "Salah barang / spesifikasi", goods: "FAILED", desc: "Handle warna silver, PO menyebut gold.", follow: "Retur seluruh handle.", q: [[32, 32, 240]], reply: 9 },
+  { r: 8, target: "CLOSED", cat: "Warna / finishing tidak sesuai", goods: "FAILED", desc: "Sablon logo pada karton buram dan bergeser 5 mm.", follow: "Retur karton cacat sablon.", q: [[50, 14, 14]], reply: 1 },
+  { r: 10, target: "CLOSED", cat: "Dimensi tidak sesuai", goods: "FAILED", desc: "Tebal MDF 17.2 mm, spesifikasi 18 mm ± 0.3.", follow: "Retur seluruh lot.", q: [[20, 20, 300]], reply: 6 },
+  { r: 11, target: "CLOSED", cat: "Rusak / cacat", goods: "HOLD", hold: "Ditahan di karantina; dicek ulang setelah 24 jam, 4 pail bocor.", desc: "Tutup pail penyok, 4 pail bocor.", follow: "Retur 4 pail bocor setelah konfirmasi.", q: [[10, 4, 4]], reply: 2 },
+  { r: 14, target: "CLOSED", cat: "Warna / finishing tidak sesuai", goods: "FAILED", desc: "Lapisan gold handle tergores, 12 dari 50 sample.", follow: "Retur handle tergores.", q: [[50, 12, 12]], reply: 5 },
   // Supplier replied, Purchasing still to verify and close
-  { r: 16, target: "RESPONDED", cat: "Damaged", goods: "FAILED", desc: "Karton lembap, lem lepas di sambungan pada 11 dari 40 sample.", follow: "Retur karton lembap.", q: [[40, 11, 11]], reply: 2 },
-  { r: 18, target: "RESPONDED", cat: "Other", goods: "OTHER", desc: "Permukaan MDF bergelombang, terlihat setelah dilapis HPL.", follow: "Pisahkan lembar bergelombang, minta penggantian.", q: [[15, 5, 0]], reply: 8 },
-  { r: 21, target: "RESPONDED", cat: "Other", goods: "FAILED", desc: "Bearing berbunyi saat diputar manual, 6 dari 30 sample; satu V-belt retak.", follow: "Retur bearing berbunyi dan V-belt retak.", q: [[10, 1, 1], [30, 6, 6]], reply: 3 },
-  { r: 25, target: "RESPONDED", cat: "Damaged", goods: "FAILED", desc: "Engsel tidak menutup rapat dan rel laci bengkok di ujung.", follow: "Retur engsel dan rel yang rusak.", q: [[40, 7, 7], [20, 3, 3]], reply: 5 },
+  { r: 16, target: "RESPONDED", cat: "Rusak / cacat", goods: "FAILED", desc: "Karton lembap, lem lepas di sambungan pada 11 dari 40 sample.", follow: "Retur karton lembap.", q: [[40, 11, 11]], reply: 2 },
+  { r: 18, target: "RESPONDED", cat: "Lainnya", goods: "OTHER", desc: "Permukaan MDF bergelombang, terlihat setelah dilapis HPL.", follow: "Pisahkan lembar bergelombang, minta penggantian.", q: [[15, 5, 0]], reply: 8 },
+  { r: 21, target: "RESPONDED", cat: "Lainnya", goods: "FAILED", desc: "Bearing berbunyi saat diputar manual, 6 dari 30 sample; satu V-belt retak.", follow: "Retur bearing berbunyi dan V-belt retak.", q: [[10, 1, 1], [30, 6, 6]], reply: 3 },
+  { r: 25, target: "RESPONDED", cat: "Rusak / cacat", goods: "FAILED", desc: "Engsel tidak menutup rapat dan rel laci bengkok di ujung.", follow: "Retur engsel dan rel yang rusak.", q: [[40, 7, 7], [20, 3, 3]], reply: 5 },
   // Sent and waiting: from 16 working days overdue to 3 days
-  { r: 27, target: "SENT", cat: "Quantity short", goods: "OTHER", desc: "Berat bersih per pail 18.6 kg, label 20 kg.", follow: "Klaim selisih berat.", q: [[5, 5, 0]] },
-  { r: 28, target: "SENT", cat: "Damaged", goods: "FAILED", desc: "Rotan pipih pecah dan getas, 9 dari 40 roll.", follow: "Retur roll pecah.", q: [[40, 9, 9]], byWhatsApp: true },
-  { r: 31, target: "SENT", cat: "Damaged", goods: "HOLD", hold: "Ditahan, menunggu supplier cek densitas.", desc: "Busa D23 terasa lebih lunak, densitas ukur 20.5 kg/m³.", follow: "Hold sampai hasil uji densitas supplier.", q: [[10, 10, 0]] },
-  { r: 34, target: "SENT", cat: "Dimension", goods: "FAILED", desc: "Lembar MDF melengkung (bowing) 6 mm pada panjang 2440 mm.", follow: "Retur lembar melengkung.", q: [[20, 5, 5]] },
-  { r: 39, target: "SENT", cat: "Damaged", goods: "FAILED", desc: "Busa D23 sobek di tepi potongan, 4 dari 20 lembar.", follow: "Retur busa sobek.", q: [[20, 4, 4]] },
+  { r: 27, target: "SENT", cat: "Jumlah kurang", goods: "OTHER", desc: "Berat bersih per pail 18.6 kg, label 20 kg.", follow: "Klaim selisih berat.", q: [[5, 5, 0]] },
+  { r: 28, target: "SENT", cat: "Rusak / cacat", goods: "FAILED", desc: "Rotan pipih pecah dan getas, 9 dari 40 roll.", follow: "Retur roll pecah.", q: [[40, 9, 9]], byWhatsApp: true },
+  { r: 31, target: "SENT", cat: "Rusak / cacat", goods: "HOLD", hold: "Ditahan, menunggu supplier cek densitas.", desc: "Busa D23 terasa lebih lunak, densitas ukur 20.5 kg/m³.", follow: "Hold sampai hasil uji densitas supplier.", q: [[10, 10, 0]] },
+  { r: 34, target: "SENT", cat: "Dimensi tidak sesuai", goods: "FAILED", desc: "Lembar MDF melengkung (bowing) 6 mm pada panjang 2440 mm.", follow: "Retur lembar melengkung.", q: [[20, 5, 5]] },
+  { r: 39, target: "SENT", cat: "Rusak / cacat", goods: "FAILED", desc: "Busa D23 sobek di tepi potongan, 4 dari 20 lembar.", follow: "Retur busa sobek.", q: [[20, 4, 4]] },
   // Approved, Purchasing to send
-  { r: 36, target: "APPROVED", cat: "Damaged", goods: "FAILED", desc: "Rotan alam core berjamur di bagian dalam ikatan.", follow: "Retur rotan berjamur.", q: [[25, 5, 5]] },
-  { r: 40, target: "APPROVED", cat: "Dimension", goods: "FAILED", desc: "Ukuran dalam karton 98x48 cm, spesifikasi 100x50 cm.", follow: "Retur seluruh karton.", q: [[20, 20, 120]] },
+  { r: 36, target: "APPROVED", cat: "Rusak / cacat", goods: "FAILED", desc: "Rotan alam core berjamur di bagian dalam ikatan.", follow: "Retur rotan berjamur.", q: [[25, 5, 5]] },
+  { r: 40, target: "APPROVED", cat: "Dimensi tidak sesuai", goods: "FAILED", desc: "Ukuran dalam karton 98x48 cm, spesifikasi 100x50 cm.", follow: "Retur seluruh karton.", q: [[20, 20, 120]] },
   // In approval: waiting at step 1, 2 and 3, and one returned and signed again (version 2)
-  { r: 43, target: "STEP1", cat: "Printing / finishing", goods: "FAILED", desc: "Hasil semprot cat duco belang setelah 2 lapis.", follow: "Retur 2 pail, uji ulang lot berikutnya.", q: [[4, 2, 2]] },
-  { r: 41, target: "STEP2", cat: "Damaged", goods: "FAILED", desc: "Sekrup confirmat berkarat di dalam box, 3 dari 10 box.", follow: "Retur box berkarat.", q: [[10, 3, 3]] },
-  { r: 35, target: "STEP3", cat: "Other", goods: "OTHER", desc: "Thinner keruh dan berendapan setelah didiamkan 1 jam.", follow: "Minta CoA dan penggantian bila tidak sesuai.", q: [[3, 3, 0]] },
-  { r: 42, target: "RETURNED_V2", cat: "Dimension", goods: "FAILED", desc: "Tebal MDF 17.4 mm, spesifikasi 18 mm ± 0.3.", follow: "Retur lembar tidak sesuai.", q: [[20, 20, 60]] },
+  { r: 43, target: "STEP1", cat: "Warna / finishing tidak sesuai", goods: "FAILED", desc: "Hasil semprot cat duco belang setelah 2 lapis.", follow: "Retur 2 pail, uji ulang lot berikutnya.", q: [[4, 2, 2]] },
+  { r: 41, target: "STEP2", cat: "Rusak / cacat", goods: "FAILED", desc: "Sekrup confirmat berkarat di dalam box, 3 dari 10 box.", follow: "Retur box berkarat.", q: [[10, 3, 3]] },
+  { r: 35, target: "STEP3", cat: "Lainnya", goods: "OTHER", desc: "Thinner keruh dan berendapan setelah didiamkan 1 jam.", follow: "Minta CoA dan penggantian bila tidak sesuai.", q: [[3, 3, 0]] },
+  { r: 42, target: "RETURNED_V2", cat: "Dimensi tidak sesuai", goods: "FAILED", desc: "Tebal MDF 17.4 mm, spesifikasi 18 mm ± 0.3.", follow: "Retur lembar tidak sesuai.", q: [[20, 20, 60]] },
   // Rejected: by the QC Manager (step 1) and by the GM (step 3)
-  { r: 12, target: "VOID1", cat: "Printing / finishing", goods: "FAILED", desc: "Warna rotan sedikit lebih gelap dari sample.", follow: "Retur.", q: [[10, 2, 2]] },
-  { r: 30, target: "VOID3", cat: "Quantity short", goods: "OTHER", desc: "Jumlah handle 480 pcs, SJ 500 pcs.", follow: "Klaim kekurangan 20 pcs.", q: [[1, 1, 0]] },
+  { r: 12, target: "VOID1", cat: "Warna / finishing tidak sesuai", goods: "FAILED", desc: "Warna rotan sedikit lebih gelap dari sample.", follow: "Retur.", q: [[10, 2, 2]] },
+  { r: 30, target: "VOID3", cat: "Jumlah kurang", goods: "OTHER", desc: "Jumlah handle 480 pcs, SJ 500 pcs.", follow: "Klaim kekurangan 20 pcs.", q: [[1, 1, 0]] },
   // Drafts: complete but not signed, partly filled, and just created on a two-PO receipt
-  { r: 32, target: "DRAFT_FULL", cat: "Wrong item", goods: "FAILED", desc: "Karton tidak dilaminasi, PO menyebut karton laminasi.", follow: "Retur seluruh karton.", q: [[10, 10, 24]] },
-  { r: 33, target: "DRAFT_PART", cat: "Damaged", goods: "FAILED", desc: "Rel laci macet saat ditarik penuh, 6 dari 20 set.", follow: "", q: [[20, 6, 6]] },
+  { r: 32, target: "DRAFT_FULL", cat: "Salah barang / spesifikasi", goods: "FAILED", desc: "Karton tidak dilaminasi, PO menyebut karton laminasi.", follow: "Retur seluruh karton.", q: [[10, 10, 24]] },
+  { r: 33, target: "DRAFT_PART", cat: "Rusak / cacat", goods: "FAILED", desc: "Rel laci macet saat ditarik penuh, 6 dari 20 set.", follow: "", q: [[20, 6, 6]] },
   { r: 22, target: "DRAFT_NEW", cat: "", goods: "FAILED", desc: "", follow: "", q: [] },
 ];
 
@@ -222,10 +222,10 @@ async function main() {
       const id = await ncf.createDraft(u.qc, await mrregId(r.mrreg), at(`${d} 08:${String(10 + (k.r % 40)).padStart(2, "0")}`), twoPos ? undefined : poId);
       tally[k.target] = (tally[k.target] ?? 0) + 1;
       if (k.target === "DRAFT_NEW") continue;
-      if (twoPos) await ncf.setPo(u.qc, id, poId);
+      if (twoPos) await ncf.setPos(u.qc, id, [poId]);
       await ncf.updateHeader(u.qc, id, {
         inspect_date: d, inspect_time: "08:00", goods_status: k.goods, hold_note: k.hold ?? "",
-        problem_category_id: await catId(k.cat), problem_desc: k.desc, follow_up: k.follow,
+        problem_category_ids: [await catId(k.cat)], problem_desc: k.desc, follow_up: k.follow,
       });
       const lines = await ncf.mrregLines(id);
       for (const [i, [sample, defect, ret]] of k.q.entries()) {

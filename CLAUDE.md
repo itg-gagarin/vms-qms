@@ -39,7 +39,11 @@ about. `scripts/reset.ts` drops the `public` schema.
   `src/app/api/import` is the only write API: the SAP feed from n8n, Import keys only (`src/modules/ncf/sap-feed.ts`,
   `integrations/n8n/README.md`). A key has one scope; never let a Read key write or an Import key read.
 - Form fields and the printed form are Indonesian, matching the paper form (FR/IG/ALL/QA/QUAC/001 Rev.01, `FORM_CODE` in `labels.ts`), in both
-  languages. Shared labels live in `src/modules/ncf/labels.ts` (no database imports there; client code uses it).
+  languages. The print alone also has an English version (`?lang=en`, words in `src/components/ncf/print-text.ts`, reasons from
+  `problem_category.name_en`); keep both languages in step when changing the form.
+- An NCF is SAP (from an MRReg; POs in `ncf_po`, several allowed) or MANUAL (`ncf.source`; typed supplier, PO/SJ and items,
+  only the core four required: `missingParts`). Reasons are `ncf_problem_category` (several). Read POs and reasons with
+  `ncf_po_nos()` / `ncf_reasons()`; `ncf.po_id` and `ncf.problem_category_id` are pre-018 leftovers, never written. Shared labels live in `src/modules/ncf/labels.ts` (no database imports there; client code uses it).
 - The rest of the app is in Bahasa Indonesia (default) or English, chosen per person (`app_user.locale`, the account menu or the
   sign-in page). Write app text in English inside `t()` (`getT()` on the server, `useT()` in client code) and add its Bahasa to
   `src/platform/i18n-id.ts`; `npx tsx scripts/i18n-keys.mts --missing` lists what is missing and `tests/i18n.test.mts` fails on it.

@@ -108,7 +108,7 @@ export const DISPATCH_TABS: { key: DispatchTab; label: string; statuses: NcfStat
 ];
 
 export type DispatchRow = {
-  id: number; ncf_no: string; status: NcfStatus; supplier: string; supplier_code: string; po_no: string | null;
+  id: number; ncf_no: string; status: NcfStatus; supplier: string; supplier_code: string | null; po_no: string | null;
   approved_at: Date | null; sent_at: Date | null; responded_at: Date | null; working_days: number | null; running: boolean;
   reminders: number; contacts: { name: string; email: string | null; phone: string | null }[];
 };
@@ -121,7 +121,7 @@ export async function listDispatch(actor: Actor, tab: DispatchTab, page = 1, siz
     [statuses, buId ?? null]))!.n;
   const rows = await q<DispatchRow>(
     pool,
-    `select n.id, n.ncf_no, n.status, s.name as supplier, s.sap_vendor_code as supplier_code, po.po_no, n.approved_at,
+    `select n.id, n.ncf_no, n.status, s.name as supplier, s.sap_vendor_code as supplier_code, ncf_po_nos(n.id) as po_no, n.approved_at,
             r.sent_at, r.responded_at,
             coalesce(r.response_working_days, case when r.sent_at is not null then working_days_between(r.sent_at, now()) end) as working_days,
             (r.sent_at is not null and r.responded_at is null) as running,
@@ -130,7 +130,6 @@ export async function listDispatch(actor: Actor, tab: DispatchTab, page = 1, siz
                       from supplier_contact sc where sc.supplier_id = s.id and sc.active), '[]') as contacts
      from ncf n
      join supplier s on s.id = n.supplier_id
-     left join purchase_order po on po.id = n.po_id
      left join supplier_request r on r.ncf_id = n.id
      where n.status = any($1) and ($4::bigint is null or n.bu_id = $4)
      order by case n.status when 'APPROVED' then 0 when 'SENT' then 1 when 'RESPONDED' then 2 else 3 end,

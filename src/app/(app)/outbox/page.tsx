@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ClickableRow } from "@/components/ui/clickable-row";
-import { PageHead, Pager, paging, Shell, StatusBadge, TableCard, Tabs } from "@/components/ui";
+import { Banner, PageHead, Pager, paging, Shell, StatusBadge, TableCard, Tabs } from "@/components/ui";
 import { requireUser } from "@/platform/auth";
 import { selectedBu } from "@/platform/business-units";
 import { hasRole } from "@/platform/access";
@@ -9,7 +9,7 @@ import { DISPATCH_TABS, listDispatch, reminderWindow, type DispatchTab } from "@
 import { fmtDateTime } from "@/platform/util";
 import { getT } from "@/platform/i18n-server";
 
-export default async function SupplierOutbox({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string; size?: string }> }) {
+export default async function SupplierOutbox({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string; size?: string; msg?: string }> }) {
   const t = await getT();
   const user = await requireUser();
   if (!hasRole(user, ["PURCHASING", "PCH_DIV_HEAD"])) redirect("/ncf");
@@ -21,6 +21,7 @@ export default async function SupplierOutbox({ searchParams }: { searchParams: P
     <Shell>
       <PageHead title={t("Supplier Outbox")} crumbs={[{ label: t("Purchasing") }, { label: t("Supplier Outbox") }]}
         sub={t("Export the form, email it to the supplier yourself, mark it sent, and mark it returned when their reply arrives. The response clock runs from sent to returned, in working days.")} />
+      {sp.msg === "cancelled" && <Banner kind="ok">{t("NCF cancelled. QC and the approvers are told your reason.")}</Banner>}
       <Tabs label={t("Outbox")} items={DISPATCH_TABS.map((t) => ({ href: `/outbox?tab=${t.key}`, label: t.label, active: t.key === tab }))} />
 
       <TableCard footer={<Pager total={total} page={page} size={size} base={{ tab }} />}>

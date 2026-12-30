@@ -92,7 +92,7 @@ async function main() {
       const id = await ncf.createDraft(u.qc, await mrreg(no), at(created));
       await ncf.updateHeader(u.qc, id, {
         inspect_date: h.date, inspect_time: h.time, goods_status: h.status, hold_note: h.hold ?? "",
-        problem_category_id: await cat(h.category), problem_desc: h.desc, follow_up: h.followUp,
+        problem_category_ids: [await cat(h.category)], problem_desc: h.desc, follow_up: h.followUp,
       });
       const lines = await ncf.mrregLines(id);
       for (const [i, [sample, defect, ret]] of items.entries()) await ncf.addItem(u.qc, id, lines[i].id, sample, defect, ret);
@@ -106,7 +106,7 @@ async function main() {
 
     // 1. CLOSED: the paper NCF 423/X/2026 case, from goods receipt to closure.
     const closed = await draft("260012841", "2026-10-15 09:10",
-      { date: "2026-10-15", time: "08:45", status: "FAILED", category: "Printing / finishing",
+      { date: "2026-10-15", time: "08:45", status: "FAILED", category: "Warna / finishing tidak sesuai",
         desc: "Printing jelek di bagian belakang box, tinta pudar dan tidak rata.", followUp: "Retur semua. Barang 1: 100. Barang 2: 65." },
       [[32, 32, 100], [20, 20, 65]], [["box-belakang-1.png", [150, 120, 90]], ["box-belakang-2.png", [140, 110, 85]]],
       "Foto sisi belakang box");
@@ -123,7 +123,7 @@ async function main() {
 
     // 2. RESPONDED: the supplier answered; Purchasing still has to verify and close.
     const responded = await draft("260013105", "2026-10-21 08:30",
-      { date: "2026-10-21", time: "08:10", status: "FAILED", category: "Damaged",
+      { date: "2026-10-21", time: "08:10", status: "FAILED", category: "Rusak / cacat",
         desc: "Karton penyok dan basah di sudut, 46 dari 80 sample tidak layak pakai.", followUp: "Retur karton rusak, minta penggantian 120 pcs." },
       [[80, 46, 120]], [["karton-penyok.png", [170, 140, 100]]], "Karton di area receiving");
     await ncf.submit(u.qc, responded, PW, at("2026-10-21 09:15"));
@@ -136,7 +136,7 @@ async function main() {
 
     // 3. SENT: the exported form was emailed by Purchasing; no reply yet (reminders go to Purchasing).
     const sentEmail = await draft("260013377", "2026-10-28 10:00",
-      { date: "2026-10-28", time: "09:30", status: "FAILED", category: "Dimension",
+      { date: "2026-10-28", time: "09:30", status: "FAILED", category: "Dimensi tidak sesuai",
         desc: "Engsel: lubang cup 33 mm, spesifikasi 35 mm. Handle: jarak lubang 126 mm, spesifikasi 128 mm.",
         followUp: "Retur seluruh engsel. Handle ditahan sampai konfirmasi supplier." },
       [[50, 50, 2000], [32, 18, 1000]], [["engsel-ukur.png", [120, 120, 130]], ["handle-ukur.png", [60, 60, 70]]], "Pengukuran dengan jangka sorong");
@@ -146,7 +146,7 @@ async function main() {
 
     // 4. APPROVED: all three signatures in; waiting for Purchasing to send.
     const approved = await draft("260013958", "2026-11-04 08:20",
-      { date: "2026-11-04", time: "08:00", status: "OTHER", category: "Quantity short",
+      { date: "2026-11-04", time: "08:00", status: "OTHER", category: "Jumlah kurang",
         desc: "Panjang per roll kurang: rata-rata 46 m dari 50 m yang tertulis di label (sample 30 roll).",
         followUp: "Diterima dengan potongan kuantitas; minta kekurangan dikirim susulan." },
       [[30, 30, 0]], [["rotan-ukur-panjang.png", [170, 150, 110]]]);
@@ -155,7 +155,7 @@ async function main() {
 
     // 5. SENT: the supplier has no email contact, so Purchasing sent the exported form by WhatsApp.
     const sentLink = await draft("260014212", "2026-11-06 09:00",
-      { date: "2026-11-06", time: "08:30", status: "FAILED", category: "Dimension",
+      { date: "2026-11-06", time: "08:30", status: "FAILED", category: "Dimensi tidak sesuai",
         desc: "Kaki meja melengkung lebih dari 3 mm pada 14 dari 40 sample; beberapa retak di sambungan.",
         followUp: "Retur 14 pcs yang melengkung dan retak." },
       [[40, 14, 14]], [["kaki-meja-lengkung.png", [130, 90, 60]]]);
@@ -165,7 +165,7 @@ async function main() {
 
     // 6. WAITING APPROVAL, step 2: the QC Manager signed; the Material WHS Manager is next.
     const step2 = await draft("260014301", "2026-11-09 09:40",
-      { date: "2026-11-09", time: "09:15", status: "FAILED", category: "Printing / finishing",
+      { date: "2026-11-09", time: "09:15", status: "FAILED", category: "Warna / finishing tidak sesuai",
         desc: "Warna hitam belang pada 12 dari 32 sample, terlihat jelas di bawah lampu gudang.", followUp: "Retur 12 pcs." },
       [[32, 12, 12]], [["warna-belang.png", [50, 50, 55]]]);
     await ncf.submit(u.qc, step2, PW, at("2026-11-09 10:30"));
@@ -174,7 +174,7 @@ async function main() {
     // 7. WAITING APPROVAL after a return: the QC Manager sent it back, QC added evidence and signed version 2.
     const returned = await draft("260014418", "2026-11-10 13:00",
       { date: "2026-11-10", time: "12:30", status: "HOLD", hold: "Ditahan di gudang karantina, menunggu konfirmasi supplier soal ketebalan.",
-        category: "Dimension", desc: "Ketebalan dinding karton 4 mm, spesifikasi 5 ply minimal 6 mm.", followUp: "Hold seluruh lot sampai ada konfirmasi." },
+        category: "Dimensi tidak sesuai", desc: "Ketebalan dinding karton 4 mm, spesifikasi 5 ply minimal 6 mm.", followUp: "Hold seluruh lot sampai ada konfirmasi." },
       [[50, 50, 0]], [["karton-tebal.png", [175, 145, 105]]]);
     await ncf.submit(u.qc, returned, PW, at("2026-11-10 14:00"));
     await ncf.decide(u.qcm, returned, "RETURNED", PW, "Tambahkan foto pengukuran ketebalan dengan jangka sorong.", at("2026-11-11 09:00"));
@@ -183,7 +183,7 @@ async function main() {
 
     // 8. VOID: the QC Manager rejected it; the reason is kept.
     const voided = await draft("260014455", "2026-11-10 15:00",
-      { date: "2026-11-10", time: "14:40", status: "FAILED", category: "Wrong item",
+      { date: "2026-11-10", time: "14:40", status: "FAILED", category: "Salah barang / spesifikasi",
         desc: "Warna handle hitam doff, PO menyebut hitam glossy.", followUp: "Retur seluruh handle." },
       [[32, 32, 600]], [["handle-doff.png", [40, 40, 45]]]);
     await ncf.submit(u.qc, voided, PW, at("2026-11-10 15:30"));
@@ -191,7 +191,7 @@ async function main() {
 
     // 9. DRAFT: QC is still filling it in (no evidence yet).
     await draft("260014520", "2026-11-12 08:15",
-      { date: "2026-11-12", time: "08:00", status: "FAILED", category: "Damaged",
+      { date: "2026-11-12", time: "08:00", status: "FAILED", category: "Rusak / cacat",
         desc: "Beberapa roll rotan tergores dan pecah di bagian luar.", followUp: "" },
       [[20, 5, 5]], []);
 

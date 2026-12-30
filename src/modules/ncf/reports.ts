@@ -97,11 +97,13 @@ export async function dashboard(actor: Actor, f: ReportFilter) {
                 avg(r.response_working_days) desc nulls last, count(*) desc`,
       [...w.params, target],
     ),
-    q<{ name: string; n: number }>(
+    // One NCF can carry several reasons: it counts once under each.
+    q<{ name: string; name_en: string; n: number }>(
       pool,
-      `select coalesce(pc.name, 'Not set') as name, count(*)::int as n
-       from ncf n left join problem_category pc on pc.id = n.problem_category_id left join supplier_request r on r.ncf_id = n.id
-       where ${w.sql} group by 1 order by 2 desc`,
+      `select coalesce(pc.name, 'Not set') as name, coalesce(pc.name_en, 'Not set') as name_en, count(*)::int as n
+       from ncf n left join ncf_problem_category x on x.ncf_id = n.id left join problem_category pc on pc.id = x.problem_category_id
+       left join supplier_request r on r.ncf_id = n.id
+       where ${w.sql} group by 1, 2 order by 3 desc`,
       w.params,
     ),
   ]);
@@ -128,9 +130,9 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
   const w = where(actor, f, { drafts: true });
   const rows = await q<Record<string, unknown>>(
     pool,
-    `select n.id, n.ncf_no, n.status, b.name as bu, s.sap_vendor_code as supplier_code, s.name as supplier, m.mrreg_no, po.po_no,
+    `select n.id, n.ncf_no, n.status, b.name as bu, s.sap_vendor_code as supplier_code, s.name as supplier, n.source, m.mrreg_no, ncf_po_nos(n.id) as po_no,
             coalesce(n.sj_no, m.sj_no) as sj_no, coalesce(n.sj_date, m.sj_date) as sj_date, coalesce(n.receipt_date, m.receipt_date) as receipt_date,
-            n.inspect_date, to_char(n.inspect_time, 'HH24:MI') as inspect_time, n.goods_status, pc.name as category, n.problem_desc, n.follow_up,
+            n.inspect_date, to_char(n.inspect_time, 'HH24:MI') as inspect_time, n.goods_status, ncf_reasons(n.id, true) as category, n.problem_desc, n.follow_up,
             (select count(*)::int from ncf_item ni where ni.ncf_id = n.id) as items,
             (select sum(qty_received) from ncf_item ni where ni.ncf_id = n.id) as qty_received,
             (select sum(qty_sample) from ncf_item ni where ni.ncf_id = n.id) as qty_sample,
@@ -148,8 +150,7 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
             (select count(*)::int from evidence e where e.capa_response_id = cr.id and e.file_id is not null) as reply_files, n.closed_at, cu.name as closed_by, n.void_reason
      from ncf n
      join business_unit b on b.id = n.bu_id join supplier s on s.id = n.supplier_id
-     left join mrreg m on m.id = n.mrreg_id left join purchase_order po on po.id = n.po_id
-     left join problem_category pc on pc.id = n.problem_category_id
+     left join mrreg m on m.id = n.mrreg_id
      left join app_user u on u.id = n.created_by left join app_user cu on cu.id = n.closed_by
      left join supplier_request r on r.ncf_id = n.id
      left join capa_response cr on cr.request_id = r.id and not cr.is_addendum
@@ -158,9 +159,10 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
   );
   const items = await q<Record<string, unknown>>(
     pool,
-    `select n.ncf_no, n.status, s.name as supplier, po.po_no, i.sap_material_code as item_code, i.description as item_name, i.uom,
+    `select n.ncf_no, n.status, s.name as supplier, coalesce(po.po_no, n.manual_po_no) as po_no, coalesce(i.sap_material_code, ni.item_code) as item_code,
+            coalesce(i.description, ni.item_name) as item_name, coalesce(i.uom, ni.uom) as uom,
             ni.qty_received, ni.qty_sample, ni.qty_defect, round(100.0 * ni.qty_defect / nullif(ni.qty_sample, 0), 1)::float as defect_pct, ni.qty_return
-     from ncf_item ni join ncf n on n.id = ni.ncf_id join supplier s on s.id = n.supplier_id join item i on i.id = ni.item_id
+     from ncf_item ni join ncf n on n.id = ni.ncf_id join supplier s on s.id = n.supplier_id left join item i on i.id = ni.item_id
      left join mrreg_line ml on ml.id = ni.mrreg_line_id left join po_line pl on pl.id = ml.po_line_id left join purchase_order po on po.id = pl.po_id
      left join supplier_request r on r.ncf_id = n.id
      where ${w.sql} order by n.created_at, ni.id`,
@@ -229,6 +231,7 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
         const v = r[k];
         if (k === "status") return [k, STATUS_LABEL[v as NcfStatus] ?? v];
         if (k === "goods_status") return [k, GOODS[v as string] ?? v ?? ""];
+        if (k === "source") return [k, v === "MANUAL" ? "Manual" : "SAP"];
         // Excel has no time zone: write WIB wall-clock time, and plain dates as dates.
         if (v instanceof Date) return [k, new Date(v.getTime() + 7 * 3600_000)];
         if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return [k, new Date(`${v}T00:00:00Z`)];
@@ -249,12 +252,12 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
     ["avg_wd", "Average response (working days)", 18], ["max_wd", "Longest response (working days)", 18], ["on_time", "On time", 9],
     ["on_time_pct", "% on time", 10], ["waiting", "Waiting for reply", 12], ["oldest_wait", "Longest wait (working days)", 18],
   ], d.suppliers.map((x) => ({ ...x, on_time_pct: pct(x.on_time, x.responded) })));
-  sheet("By Category", [["name", "Problem category", 28], ["n", "NCFs", 10]], d.categories);
+  sheet("By Category", [["name_en", "Reason", 32], ["n", "NCFs", 10]], d.categories);
   sheet("NCFs", [
     ["ncf_no", "NCF No.", 14], ["status", "Status", 22], ["bu", "Business Unit", 18], ["supplier_code", "Vendor Code", 12],
-    ["supplier", "Supplier", 26], ["mrreg_no", "MRReg No.", 16], ["po_no", "PO No.", 14], ["sj_no", "Delivery Note No.", 16],
+    ["supplier", "Supplier", 26], ["source", "Source", 9], ["mrreg_no", "MRReg No.", 16], ["po_no", "PO No.", 14], ["sj_no", "Delivery Note No.", 16],
     ["sj_date", "Delivery Note Date", 14], ["receipt_date", "Receipt Date", 13], ["inspect_date", "Inspection Date", 14], ["inspect_time", "Inspection Time", 10],
-    ["goods_status", "Goods Status", 18], ["category", "Problem Category", 18], ["problem_desc", "Problem Description", 40], ["follow_up", "Follow-up", 30],
+    ["goods_status", "Goods Status", 18], ["category", "Reasons", 26], ["problem_desc", "Problem Description", 40], ["follow_up", "Follow-up", 30],
     ["items", "Items", 7], ["qty_received", "Qty Received", 12], ["qty_sample", "Qty Sampled", 12], ["qty_defect", "Qty Defective", 12],
     ["qty_return", "Qty Returned", 12], ["created_by", "Created By", 16], ["created_at", "Created At", 16], ["submitted_at", "Submitted At", 16],
     ["current_version", "Version", 8], ["approved_at", "Approved At", 16], ["signatures", "Signatures", 60],

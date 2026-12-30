@@ -276,19 +276,21 @@ async function Categories() {
   const t = await getT();
   const cats = await adm.listCategories();
   return (
-    <Section title={t("Problem categories")} aside="Inactive categories stay on old NCFs but cannot be chosen">
+    <Section title={t("Problem categories")} aside={t("Name in Bahasa, as QC ticks it; the English name prints on English forms and the Excel workbook. Inactive ones stay on old NCFs but cannot be chosen.")}>
       <div className="flex flex-col gap-2">
         {cats.map((c) => (
           <ActionForm key={c.id} action={saveCategoryAction} className="flex flex-wrap items-center gap-3">
             <Hidden name="id" value={c.id} />
-            <input name="name" defaultValue={c.name} aria-label={t("Category name")} className="input h-10 max-w-sm" />
+            <input name="name" defaultValue={c.name} aria-label={t("Category name")} className="input h-10 max-w-xs" />
+            <input name="name_en" defaultValue={c.name_en} aria-label={t("English name")} className="input h-10 max-w-xs" />
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={c.active} /> {t("Active")}</label>
             <span className="text-xs text-muted-foreground">{t(c.used === 1 ? "{n} NCF" : "{n} NCFs", { n: c.used })}</span>
             <Submit className="btn btn-commit">{t("Save")}</Submit>
           </ActionForm>
         ))}
         <ActionForm action={saveCategoryAction} resetOnOk className="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-4">
-          <input name="name" required placeholder={t("New category")} aria-label={t("New category")} className="input h-10 max-w-sm" />
+          <input name="name" required placeholder={t("New category")} aria-label={t("New category")} className="input h-10 max-w-xs" />
+          <input name="name_en" placeholder={t("English name")} aria-label={t("English name")} className="input h-10 max-w-xs" />
           <Submit className="btn btn-commit">{t("Add category")}</Submit>
         </ActionForm>
       </div>

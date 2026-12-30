@@ -64,6 +64,7 @@ export async function countMrreg(actor: Actor, term: string, buId?: number) {
   return (await one<{ n: number }>(pool, `select count(*)::int as n from mrreg m join supplier s on s.id = m.supplier_id where ${w.sql}`, w.params))!.n;
 }
 
+/** The lines of the draft's MRReg that belong to the POs chosen on the NCF (ncf_po). */
 export async function mrregLines(ncfId: number, db: Db = pool) {
   return q<{ id: number; line_no: number; item_code: string; item_name: string; item_group: string | null; uom: string; qty_received: number; po_no: string; used: boolean }>(
     db,
@@ -71,22 +72,33 @@ export async function mrregLines(ncfId: number, db: Db = pool) {
             exists (select 1 from ncf_item ni where ni.ncf_id = n.id and ni.mrreg_line_id = l.id) as used
      from ncf n join mrreg_line l on l.mrreg_id = n.mrreg_id
      join item i on i.id = l.item_id join po_line pl on pl.id = l.po_line_id join purchase_order po on po.id = pl.po_id
-     where n.id = $1 and pl.po_id = n.po_id order by l.line_no`,
+     where n.id = $1 and pl.po_id in (select x.po_id from ncf_po x where x.ncf_id = n.id) order by po.po_no, l.line_no`,
     [ncfId],
   );
 }
 
-/** The POs on the draft's MRReg, for the PO dropdown (one MRReg can hold several POs of the same supplier). */
+/** The POs on the draft's MRReg, to tick one or more (one MRReg can hold several POs of the same supplier). */
 export async function mrregPos(ncfId: number, db: Db = pool) {
-  return q<{ id: number; po_no: string; lines: number }>(
+  return q<{ id: number; po_no: string; lines: number; chosen: boolean; items: number }>(
     db,
-    `select po.id, po.po_no, count(*)::int as lines
+    `select po.id, po.po_no, count(*)::int as lines,
+            exists (select 1 from ncf_po x where x.ncf_id = n.id and x.po_id = po.id) as chosen,
+            (select count(*)::int from ncf_item ni join mrreg_line ml on ml.id = ni.mrreg_line_id join po_line p2 on p2.id = ml.po_line_id
+             where ni.ncf_id = n.id and p2.po_id = po.id) as items
      from ncf n join mrreg_line l on l.mrreg_id = n.mrreg_id join po_line pl on pl.id = l.po_line_id join purchase_order po on po.id = pl.po_id
-     where n.id = $1 group by po.id, po.po_no order by po.po_no`,
+     where n.id = $1 group by n.id, po.id, po.po_no order by po.po_no`,
     [ncfId],
   );
 }
 
+/** The reasons (Kategori masalah) QC can tick: Bahasa name, and the English one for English screens and prints. */
 export async function problemCategories() {
-  return q<{ id: number; name: string }>(pool, "select id, name from problem_category where active order by id");
+  return q<{ id: number; name: string; name_en: string }>(
+    pool, "select id, name, name_en from problem_category where active order by (name = 'Lainnya'), name");
+}
+
+/** Suppliers to pick from on a manual NCF (typed names are matched to these, by vendor code or name). */
+export async function supplierChoices() {
+  return q<{ id: number; name: string; code: string | null }>(
+    pool, "select id, name, sap_vendor_code as code from supplier where status not in ('REMOVED') order by name limit 5000");
 }

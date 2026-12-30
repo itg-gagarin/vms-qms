@@ -12,6 +12,14 @@ closes (no verification note) → two-page A4 print with a document QR and one s
 every step. There is no supplier-facing page. The only part of the system a supplier can reach is the read-only QR
 verification page, which shows what is already printed on the form (number, version, items, who signed and when).
 
+**Manual NCF, several POs, several reasons, cancel, English print (migration 018):** QC raises a manual NCF
+(`/ncf/new/manual`) for goods with no MRReg or PO in SAP: the supplier is picked or typed (a typed one is kept, marked not
+from SAP), PO/SJ numbers, dates and items are typed, and only supplier, problem description, one item and one evidence
+file are needed to sign; the flow after that is the same. An SAP NCF may cover several POs of its MRReg (`ncf_po`) and carry
+several reasons (`ncf_problem_category`), a Bahasa list with English names. Purchasing or PCH Div. Head can cancel an
+Approved NCF with a reason instead of sending it (it becomes Void, QC and the approvers are told). The print and the
+supplier copy have a Bahasa/English switch (`?lang=en`): same layout, other words (`src/components/ncf/print-text.ts`).
+
 **SAP:** n8n runs the MRReg + PO query in SAP Business One and posts the rows to `POST /api/import/sap/mrreg` with an
 Import API key (`integrations/n8n/README.md`); the xlsx importer (`npm run import:mrreg`) stays as a fallback.
 

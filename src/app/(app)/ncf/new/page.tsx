@@ -1,4 +1,5 @@
-import { ClipboardCheck, Search } from "lucide-react";
+import { ClipboardCheck, Plus, Search } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ActionForm, Submit } from "@/components/ui/action-form";
 import { EmptyState, PageHead, Pager, paging, Shell, TableCard } from "@/components/ui";
@@ -28,7 +29,10 @@ export default async function NewNcf({ searchParams }: { searchParams: Promise<{
   return (
     <Shell>
       <PageHead title={t("SAP MRReg")} crumbs={[{ label: t("NCF Management"), href: "/ncf" }, { label: t("SAP MRReg") }]}
-        sub={t("Open MRReg from SAP. Raise an NCF from an MRReg; once it has one it leaves this list.")} />
+        sub={t("Open MRReg from SAP. Raise an NCF from an MRReg; once it has one it leaves this list.")}
+        phoneAction={<Link href="/ncf/new/manual" className="btn h-9 gap-1 px-3" aria-label={t("Manual NCF (no MRReg)")}><Plus size={16} aria-hidden="true" /> {t("Manual")}</Link>}>
+        <Link href="/ncf/new/manual" className="btn">{t("Manual NCF (no MRReg)")}</Link>
+      </PageHead>
       <TableCard
         toolbar={
           <form className="flex w-full flex-wrap items-center gap-2" role="search">

@@ -8,7 +8,7 @@ import { hasRole } from "@/platform/access";
 import { isNcfStatus, STATUS_LABEL, type NcfStatus } from "@/modules/ncf/labels";
 import { dashboard, REPORT_ROLES, supplierOptions, type ReportFilter } from "@/modules/ncf/reports";
 import { AppError, wib } from "@/platform/util";
-import { getT } from "@/platform/i18n-server";
+import { getLocale, getT } from "@/platform/i18n-server";
 
 const ORDER: NcfStatus[] = ["DRAFT", "WAITING_APPROVAL", "APPROVED", "SENT", "RESPONDED", "CLOSED", "VOID"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -73,6 +73,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
 async function Figures({ data, page, size, base }: { data: Awaited<ReturnType<typeof dashboard>>; page: number; size: number; base: Record<string, string> }) {
   const t = await getT();
+  const en = (await getLocale()) === "en";
   const { kpi, target } = data;
   const onTimePct = kpi.responded ? Math.round((100 * kpi.on_time) / kpi.responded) : null;
   const month = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(2, 4)}`;
@@ -174,8 +175,8 @@ async function Figures({ data, page, size, base }: { data: Awaited<ReturnType<ty
         <Section title={t("By status")}>
           <BarList rows={ORDER.filter((s) => statusCount.has(s)).map((s) => ({ key: STATUS_LABEL[s], label: t(STATUS_LABEL[s]), value: statusCount.get(s)! }))} />
         </Section>
-        <Section title={t("By problem category")}>
-          <BarList rows={data.categories.map((c) => ({ key: c.name, label: c.name, value: c.n }))} />
+        <Section title={t("By reason")} aside={t("An NCF with several reasons counts under each.")}>
+          <BarList rows={data.categories.map((c) => ({ key: c.name, label: c.name === "Not set" ? t("Not set") : en ? c.name_en : c.name, value: c.n }))} />
         </Section>
       </div>
     </>

@@ -50,6 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               .map(([value, label]) => ({ label: t(label), param: "status", value, count: counts.byStatus[value] })),
           },
           { href: "/ncf/new", label: t("SAP MRReg"), icon: "receipt", show: hasRole(user, "QC_INSPECTOR") },
+          { href: "/ncf/new/manual", label: t("Manual NCF"), icon: "manual", show: hasRole(user, "QC_INSPECTOR") },
           { href: "/reports", label: t("Reports"), icon: "chart", show: hasRole(user, REPORT_ROLES) },
         ],
       },

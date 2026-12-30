@@ -14,7 +14,7 @@ import { expectStatus, loadDetails, lockNcf, type NcfDetail } from "./records";
 
 // ---------- Draft (Part 1) ----------
 
-/** A new draft for an MRReg. With a single PO it is filled in; with several, QC chooses it in the draft (setPo). */
+/** A new draft for an MRReg. With a single PO it is chosen; with several, QC ticks one or more in the draft (setPos). */
 export async function createDraft(actor: Actor, mrregId: number, now = new Date(), poId?: number) {
   return tx(async (c) => {
     const m = await one<{ id: number; bu_id: number; supplier_id: number; sj_no: string; sj_date: string; receipt_date: string; sap_status: string | null }>(
@@ -37,10 +37,11 @@ export async function createDraft(actor: Actor, mrregId: number, now = new Date(
     const t = wib(now);
     const row = await one<{ id: number }>(
       c,
-      `insert into ncf(ncf_no, bu_id, supplier_id, mrreg_id, po_id, sj_no, sj_date, receipt_date, inspect_date, inspect_time, created_by, created_at)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
-      [no, m.bu_id, m.supplier_id, m.id, po ?? null, m.sj_no, m.sj_date, m.receipt_date, t.date, t.time, actor.id, now],
+      `insert into ncf(ncf_no, bu_id, supplier_id, mrreg_id, sj_no, sj_date, receipt_date, inspect_date, inspect_time, created_by, created_at)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
+      [no, m.bu_id, m.supplier_id, m.id, m.sj_no, m.sj_date, m.receipt_date, t.date, t.time, actor.id, now],
     );
+    if (po !== undefined) await c.query("insert into ncf_po(ncf_id, po_id) values ($1,$2)", [row!.id, po]);
     await audit(c, { entity: "ncf", entityId: row!.id, action: "CREATE", newValue: no, actorType: "USER", actorId: actor.id });
     return row!.id;
   });
@@ -53,22 +54,136 @@ async function draftForEdit(c: PoolClient, actor: Actor, id: number) {
   return n;
 }
 
-/** QC chooses or changes the draft's PO. Not while items from another PO are on it: they would not match the PO. */
-export async function setPo(actor: Actor, id: number, poId: number) {
+// ---------- Manual NCF (owner's decision, 30 Dec 2026) ----------
+// For goods with no MRReg or PO in SAP. The same flow (sign, approve, send, reply, close); QC types the supplier
+// (or picks it), the PO and SJ numbers and the items. Only supplier, problem description, one item and one evidence
+// file are needed to sign (missingParts).
+
+export type ManualSupplier = { supplierId?: number; name?: string; code?: string };
+
+/** The supplier of a manual NCF: one from Supplier Master, or one typed in (kept, marked MANUAL, reused by name or code). */
+async function manualSupplier(c: PoolClient, s: ManualSupplier) {
+  if (s.supplierId) {
+    const found = await one<{ id: number }>(c, "select id from supplier where id = $1", [s.supplierId]);
+    if (!found) throw new AppError("Supplier not found.", 404);
+    return found.id;
+  }
+  const name = (s.name ?? "").trim().replace(/\s+/g, " ");
+  const code = (s.code ?? "").trim().toUpperCase() || null;
+  if (name.length < 2 || name.length > 200) throw new AppError("Supplier name is required.");
+  if (code && !/^[A-Z0-9][A-Z0-9-]{2,19}$/.test(code)) throw new AppError("Vendor code: letters and digits as in SAP, e.g. VLP00412.");
+  const same = await one<{ id: number }>(c,
+    "select id from supplier where ($1::text is not null and sap_vendor_code = $1) or lower(name) = lower($2) order by (sap_vendor_code = $1) desc nulls last limit 1",
+    [code, name]);
+  if (same) return same.id;
+  const r = await one<{ id: number }>(c, "insert into supplier(sap_vendor_code, name, source) values ($1,$2,'MANUAL') returning id", [code, name]);
+  return r!.id;
+}
+
+/** A new manual draft in one of the QC's Business Units. */
+export async function createManualDraft(actor: Actor, f: ManualSupplier & { buId: number }, now = new Date()) {
+  if (!(f.buId > 0)) throw new AppError("Choose the Business Unit.");
+  requireRole(actor, "QC_INSPECTOR", f.buId);
+  return tx(async (c) => {
+    const supplierId = await manualSupplier(c, f);
+    const bu = await one<{ code: string }>(c, "select code from business_unit where id = $1", [f.buId]);
+    if (!bu) throw new AppError("Business Unit not found.", 404);
+    const no = await nextNumber(c, now, bu.code);
+    const t = wib(now);
+    const row = await one<{ id: number }>(
+      c,
+      `insert into ncf(ncf_no, bu_id, supplier_id, source, inspect_date, inspect_time, created_by, created_at)
+       values ($1,$2,$3,'MANUAL',$4,$5,$6,$7) returning id`,
+      [no, f.buId, supplierId, t.date, t.time, actor.id, now],
+    );
+    await audit(c, { entity: "ncf", entityId: row!.id, action: "CREATE_MANUAL", newValue: no, actorType: "USER", actorId: actor.id });
+    return row!.id;
+  });
+}
+
+async function manualDraft(c: PoolClient, actor: Actor, id: number) {
+  const n = await draftForEdit(c, actor, id);
+  if (n.source !== "MANUAL") throw new AppError("These fields come from SAP on this NCF.", 409);
+  return n;
+}
+
+export type ManualHeaderInput = ManualSupplier & { po_no: string; sj_no: string; sj_date: string; receipt_date: string };
+
+/** Section A of a manual draft: supplier, PO and SJ numbers, dates. Everything but the supplier may stay empty. */
+export async function updateManualHeader(actor: Actor, id: number, f: ManualHeaderInput) {
+  return tx(async (c) => {
+    const n = await manualDraft(c, actor, id);
+    const date = (v: string, label: string) => {
+      const x = v.trim();
+      if (!x) return null;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(x)) throw new AppError(`${label} is not a valid date.`);
+      if (x > wib().date) throw new AppError(`${label} cannot be in the future.`);
+      return x;
+    };
+    const sjDate = date(f.sj_date, "Tanggal SJ"), receiptDate = date(f.receipt_date, "Tanggal Masuk");
+    if (receiptDate && n.inspect_date < receiptDate) throw new AppError("Tanggal Periksa cannot be before Tanggal Masuk.");
+    const supplierId = f.supplierId || f.name?.trim() ? await manualSupplier(c, f) : n.supplier_id;
+    const text = (v: string) => v.trim().slice(0, 200) || null;
+    await c.query("update ncf set supplier_id=$2, manual_po_no=$3, sj_no=$4, sj_date=$5, receipt_date=$6 where id=$1",
+      [id, supplierId, text(f.po_no), text(f.sj_no), sjDate, receiptDate]);
+    await audit(c, { entity: "ncf", entityId: id, action: "EDIT_MANUAL_HEADER", actorType: "USER", actorId: actor.id });
+  });
+}
+
+export type ManualItemInput = {
+  /** An item of the item master, when QC found it there; its code, name and unit are then taken from it. */
+  itemId?: number;
+  code: string; name: string; uom: string; received: unknown; sample: unknown; defect: unknown; ret: unknown;
+};
+
+/** An item on a manual draft, picked from the item master or typed: name and defect quantity required, the rest optional. */
+export async function addManualItem(actor: Actor, id: number, f: ManualItemInput) {
+  return tx(async (c) => {
+    await manualDraft(c, actor, id);
+    if (f.itemId) {
+      const it = await one<{ code: string; name: string; uom: string }>(c,
+        "select sap_material_code as code, description as name, uom from item where id = $1", [f.itemId]);
+      if (!it) throw new AppError("Item not found.", 404);
+      f = { ...f, code: it.code, name: it.name, uom: it.uom === "-" ? "" : it.uom };
+    }
+    const name = f.name.trim();
+    if (name.length < 2 || name.length > 200) throw new AppError("Nama Barang is required.");
+    const opt = (v: unknown) => (v === "" || v === undefined || v === null ? null : num(v));
+    const received = opt(f.received), sample = opt(f.sample), defect = num(f.defect), ret = opt(f.ret) ?? 0;
+    if (received !== null && !(received > 0)) throw new AppError("Jumlah Datang must be more than 0.");
+    if (!(defect >= 1)) throw new AppError("Jumlah Cacat must be at least 1.");
+    if (sample !== null && !(sample >= defect)) throw new AppError("Jumlah Sample cannot be less than Jumlah Cacat.");
+    if (sample !== null && received !== null && sample > received) throw new AppError("Jumlah Sample cannot be more than Jumlah Datang.");
+    if (!(ret >= 0) || (received !== null && ret > received)) throw new AppError("Qty Retur cannot be more than Jumlah Datang.");
+    await c.query(
+      `insert into ncf_item(ncf_id, item_id, item_code, item_name, uom, qty_received, qty_sample, qty_defect, qty_return)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [id, f.itemId || null, f.code.trim().slice(0, 60) || null, name, f.uom.trim().slice(0, 20) || null, received, sample, defect, ret],
+    );
+    await audit(c, { entity: "ncf", entityId: id, action: "ADD_ITEM", newValue: name, actorType: "USER", actorId: actor.id });
+  });
+}
+
+/** QC ticks the draft's POs: one or more of its MRReg. A PO with items on the NCF cannot be unticked. */
+export async function setPos(actor: Actor, id: number, poIds: number[]) {
   return tx(async (c) => {
     const n = await draftForEdit(c, actor, id);
-    if (n.po_id === poId) return;
-    const po = await one<{ po_no: string }>(
-      c,
-      `select distinct po.po_no from mrreg_line l join po_line pl on pl.id = l.po_line_id join purchase_order po on po.id = pl.po_id
-       where l.mrreg_id = $1 and po.id = $2`,
-      [n.mrreg_id, poId],
-    );
-    if (!po) throw new AppError("This PO is not on the MRReg.");
-    const other = await one<{ n: number }>(c, "select count(*)::int as n from ncf_item where ncf_id = $1", [id]);
-    if (other!.n > 0) throw new AppError(`Remove the ${other!.n} item(s) of PO ${n.po_no} first, then change the PO.`);
-    await c.query("update ncf set po_id = $2 where id = $1", [id, poId]);
-    await audit(c, { entity: "ncf", entityId: id, action: "SET_PO", field: "po", oldValue: n.po_no, newValue: po.po_no, actorType: "USER", actorId: actor.id });
+    if (n.source !== "SAP") throw new AppError("A manual NCF has no PO from SAP; type the PO number in section A.", 409);
+    const want = [...new Set(poIds.filter((x) => Number.isInteger(x) && x > 0))];
+    if (want.length === 0) throw new AppError("Choose at least one PO.");
+    const onMrreg = await q<{ id: number; po_no: string }>(c,
+      `select distinct po.id, po.po_no from mrreg_line l join po_line pl on pl.id = l.po_line_id join purchase_order po on po.id = pl.po_id
+       where l.mrreg_id = $1`, [n.mrreg_id]);
+    if (want.some((x) => !onMrreg.some((p) => p.id === x))) throw new AppError("This PO is not on the MRReg.");
+    const dropped = n.po_ids.filter((x) => !want.includes(x));
+    const busy = await q<{ po_no: string; n: number }>(c,
+      `select po.po_no, count(*)::int as n from ncf_item ni join mrreg_line ml on ml.id = ni.mrreg_line_id join po_line pl on pl.id = ml.po_line_id
+       join purchase_order po on po.id = pl.po_id where ni.ncf_id = $1 and pl.po_id = any($2) group by po.po_no`, [id, dropped]);
+    if (busy.length) throw new AppError(`Remove the ${busy[0].n} item(s) of PO ${busy[0].po_no} first, then untick the PO.`);
+    await c.query("delete from ncf_po where ncf_id = $1 and po_id = any($2)", [id, dropped]);
+    for (const x of want) await c.query("insert into ncf_po(ncf_id, po_id) values ($1,$2) on conflict do nothing", [id, x]);
+    const names = (ids: number[]) => onMrreg.filter((p) => ids.includes(p.id)).map((p) => p.po_no).sort().join(", ") || null;
+    await audit(c, { entity: "ncf", entityId: id, action: "SET_PO", field: "po", oldValue: names(n.po_ids), newValue: names(want), actorType: "USER", actorId: actor.id });
   });
 }
 
@@ -77,7 +192,8 @@ export type HeaderInput = {
   inspect_time: string;
   goods_status: string;
   hold_note: string;
-  problem_category_id: string;
+  /** The reasons ticked (ids of problem_category); several allowed. */
+  problem_category_ids: string[];
   problem_desc: string;
   follow_up: string;
 };
@@ -93,20 +209,25 @@ export async function updateHeader(actor: Actor, id: number, f: HeaderInput) {
     if (f.inspect_date > wib().date) throw new AppError("Tanggal Periksa cannot be in the future.");
     const gs = f.goods_status || null;
     if (gs && !GOODS_STATUS[gs]) throw new AppError("Unknown status.");
+    const reasons = [...new Set(f.problem_category_ids.map(Number).filter((x) => Number.isInteger(x) && x > 0))];
+    if (reasons.length) {
+      const ok = await one<{ n: number }>(c, "select count(*)::int as n from problem_category where id = any($1) and active", [reasons]);
+      if (ok!.n !== reasons.length) throw new AppError("Unknown reason.");
+    }
     await c.query(
-      `update ncf set inspect_date=$2, inspect_time=$3, goods_status=$4, hold_note=$5, problem_category_id=$6,
-              problem_desc=$7, follow_up=$8 where id=$1`,
+      `update ncf set inspect_date=$2, inspect_time=$3, goods_status=$4, hold_note=$5, problem_desc=$6, follow_up=$7 where id=$1`,
       [
         id,
         f.inspect_date,
         f.inspect_time,
         gs,
         gs === "HOLD" ? f.hold_note.trim() || null : null,
-        f.problem_category_id ? Number(f.problem_category_id) : null,
         desc || null,
         f.follow_up.trim() || null,
       ],
     );
+    await c.query("delete from ncf_problem_category where ncf_id = $1 and not (problem_category_id = any($2))", [id, reasons]);
+    for (const r of reasons) await c.query("insert into ncf_problem_category(ncf_id, problem_category_id) values ($1,$2) on conflict do nothing", [id, r]);
     await audit(c, { entity: "ncf", entityId: id, action: "EDIT_HEADER", actorType: "USER", actorId: actor.id });
   });
 }
@@ -114,12 +235,13 @@ export async function updateHeader(actor: Actor, id: number, f: HeaderInput) {
 export async function addItem(actor: Actor, id: number, lineId: number, sample: unknown, defect: unknown, ret: unknown) {
   return tx(async (c) => {
     const n = await draftForEdit(c, actor, id);
-    if (!n.po_id) throw new AppError("Choose the PO first (section A).");
+    if (n.source !== "SAP") throw new AppError("Type the item on a manual NCF.", 409);
+    if (n.po_ids.length === 0) throw new AppError("Choose the PO first (section A).");
     const line = await one<{ id: number; item_id: number; qty_received: number }>(
       c,
       `select l.id, l.item_id, l.qty_received from mrreg_line l join po_line pl on pl.id = l.po_line_id
-       where l.id = $1 and l.mrreg_id = $2 and ($3::bigint is null or pl.po_id = $3)`,
-      [lineId, n.mrreg_id, n.po_id],
+       where l.id = $1 and l.mrreg_id = $2 and pl.po_id = any($3)`,
+      [lineId, n.mrreg_id, n.po_ids],
     );
     if (!line) throw new AppError("Choose an item from this MRReg and PO.");
     const s = num(sample), d = num(defect), r = ret === "" || ret === undefined ? 0 : num(ret);
@@ -178,14 +300,21 @@ export type Missing = { part: DraftPart; text: string };
 /** What still blocks submitting, with the card it belongs to so the form can point at it. */
 export function missingParts(d: NcfDetail): Missing[] {
   const miss: Missing[] = [];
+  if (d.source === "MANUAL") {
+    // Manual NCF: only these four (owner's decision); everything else may stay empty.
+    if (d.items.length === 0) miss.push({ part: "B", text: "At least one item row." });
+    if (!d.problem_desc) miss.push({ part: "D", text: "Uraian masalah." });
+    if (!d.evidence.some((e) => e.file_id && e.capa_response_id === null)) miss.push({ part: "E", text: "At least one evidence file." });
+    return miss;
+  }
   if (!d.mrreg_id) miss.push({ part: "A", text: "No. MRReg is not matched to SAP yet (Unmatched NCFs cannot be approved)." });
-  if (!d.po_id) miss.push({ part: "A", text: "No. PO." });
+  if (d.po_ids.length === 0) miss.push({ part: "A", text: "No. PO." });
   if (d.items.length === 0) miss.push({ part: "B", text: "At least one item row." });
   if (d.goods_status === "FAILED" && d.items.length > 0 && d.items.reduce((t, i) => t + i.qty_return, 0) <= 0) {
     miss.push({ part: "B", text: "Qty Retur, because the status is Gagal / Failed." });
   }
   if (!d.goods_status) miss.push({ part: "C", text: "Status barang." });
-  if (!d.problem_category_id) miss.push({ part: "D", text: "Kategori masalah." });
+  if (d.problem_category_ids.length === 0) miss.push({ part: "D", text: "Kategori masalah." });
   if (!d.problem_desc) miss.push({ part: "D", text: "Uraian masalah." });
   if (!d.evidence.some((e) => e.file_id && e.capa_response_id === null)) miss.push({ part: "E", text: "At least one evidence file." });
   if (!d.follow_up) miss.push({ part: "F", text: "Tindak lanjut dari Integra." });
@@ -218,22 +347,26 @@ export async function submit(actor: Actor, id: number, password: string, now = n
     if (chain.length === 0 || chain.some((s) => !s.approver_id)) {
       throw new AppError("The approval chain for this Business Unit is not set up. Ask the Super Admin.", 409);
     }
-    // Freeze SJ data from SAP at submit (FD section 6).
-    const m = await one<{ sj_no: string; sj_date: string; receipt_date: string }>(
-      c,
-      "select sj_no, sj_date, receipt_date from mrreg where id = $1",
-      [n.mrreg_id],
-    );
-    await c.query("update ncf set sj_no=$2, sj_date=$3, receipt_date=$4 where id=$1", [id, m!.sj_no, m!.sj_date, m!.receipt_date]);
+    // Freeze SJ data from SAP at submit (FD section 6). A manual NCF keeps what QC typed.
+    let m: { sj_no: string | null; sj_date: string | null; receipt_date: string | null } = { sj_no: n.sj_no, sj_date: n.sj_date, receipt_date: n.receipt_date };
+    if (n.mrreg_id) {
+      m = (await one<{ sj_no: string; sj_date: string; receipt_date: string }>(
+        c,
+        "select sj_no, sj_date, receipt_date from mrreg where id = $1",
+        [n.mrreg_id],
+      ))!;
+      await c.query("update ncf set sj_no=$2, sj_date=$3, receipt_date=$4 where id=$1", [id, m.sj_no, m.sj_date, m.receipt_date]);
+    }
     const snapshot = {
       ncf_no: n.ncf_no,
       bu: n.bu_name,
       supplier: { code: n.supplier_code, name: n.supplier_name },
+      ...(n.source === "MANUAL" ? { source: "MANUAL" } : {}),
       mrreg_no: n.mrreg_no,
       po_no: n.po_no,
-      sj_no: m!.sj_no,
-      sj_date: m!.sj_date,
-      receipt_date: m!.receipt_date,
+      sj_no: m.sj_no,
+      sj_date: m.sj_date,
+      receipt_date: m.receipt_date,
       inspect_date: n.inspect_date,
       inspect_time: n.inspect_time,
       goods_status: n.goods_status,
@@ -385,5 +518,33 @@ export async function close(actor: Actor, id: number, now = new Date()) {
       event: "NCF_CLOSED", refTable: "ncf", refId: id, toUserId: n.created_by,
       subject: `NCF ${n.ncf_no} is closed`, body: `NCF ${n.ncf_no} was verified and closed.`,
     });
+  });
+}
+
+// ---------- Purchasing cancels (owner's decision, 30 Dec 2026) ----------
+
+/**
+ * Purchasing checks an approved NCF before sending it; when it does not hold up, they cancel it with a reason instead.
+ * Only at Approved (nothing has gone to the supplier yet). The NCF becomes Void, its receipt is free for a new NCF,
+ * and QC and the approvers who signed it are told why. No signature: Purchasing is not in the approval chain.
+ */
+export async function cancelNcf(actor: Actor, id: number, reason: string) {
+  return tx(async (c) => {
+    const n = await lockNcf(c, id);
+    requireRole(actor, ["PURCHASING", "PCH_DIV_HEAD"]);
+    expectStatus(n, "APPROVED");
+    const why = reason.trim();
+    if (why.length < 10 || why.length > 1000) throw new AppError("Write why the NCF is cancelled (10 to 1,000 characters).");
+    await c.query("update ncf set status='VOID', void_reason=$2 where id=$1", [id, `Cancelled by ${actor.name}: ${why}`]);
+    await audit(c, { entity: "ncf", entityId: id, action: "CANCEL", field: "status", oldValue: "APPROVED", newValue: why, actorType: "USER", actorId: actor.id });
+    const signers = await q<{ approver_id: number }>(c,
+      `select distinct a.approver_id from ncf_approval a join ncf_version v on v.id = a.ncf_version_id
+       where v.ncf_id = $1 and v.version_no = $2`, [id, n.current_version]);
+    for (const to of new Set([n.created_by, ...signers.map((x) => x.approver_id)])) {
+      await enqueue(c, {
+        event: "NCF_CANCELLED", refTable: "ncf", refId: id, toUserId: to,
+        subject: `NCF ${n.ncf_no} was cancelled by Purchasing`, body: `${actor.name}: ${why}`,
+      });
+    }
   });
 }

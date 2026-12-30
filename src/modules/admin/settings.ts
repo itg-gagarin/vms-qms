@@ -34,28 +34,30 @@ export async function saveWorkflow(actor: Actor, values: Record<string, string>)
 // ---------- Problem categories ----------
 
 export async function listCategories() {
-  return q<{ id: number; name: string; active: boolean; used: number }>(
-    pool, "select c.id, c.name, c.active, (select count(*)::int from ncf n where n.problem_category_id = c.id) as used from problem_category c order by c.active desc, c.name",
+  return q<{ id: number; name: string; name_en: string; active: boolean; used: number }>(
+    pool, "select c.id, c.name, c.name_en, c.active, (select count(*)::int from ncf_problem_category x where x.problem_category_id = c.id) as used from problem_category c order by c.active desc, c.name",
   );
 }
 
-export async function saveCategory(actor: Actor, id: number | null, name: string, active: boolean) {
+/** A reason in Bahasa (`name`) with its English name for English prints and the workbook (`nameEn`). */
+export async function saveCategory(actor: Actor, id: number | null, name: string, active: boolean, nameEn = "") {
   admin(actor);
   name = name.trim();
-  if (!name || name.length > 60) throw new AppError("Name: 1 to 60 characters.");
+  nameEn = nameEn.trim() || name;
+  if (!name || name.length > 60 || nameEn.length > 60) throw new AppError("Name: 1 to 60 characters.");
   return tx(async (c) => {
     if (await one(c, "select 1 from problem_category where lower(name) = lower($1) and id <> coalesce($2::bigint, 0)", [name, id])) {
       throw new AppError("That category exists.");
     }
     if (id) {
-      const cur = await one<{ name: string; active: boolean }>(c, "select name, active from problem_category where id = $1", [id]);
+      const cur = await one<{ name: string; name_en: string; active: boolean }>(c, "select name, name_en, active from problem_category where id = $1", [id]);
       if (!cur) throw new AppError("Category not found.", 404);
-      await c.query("update problem_category set name = $2, active = $3 where id = $1", [id, name, active]);
-      await log(c, actor, "problem_category", id, "EDIT", "name/active", `${cur.name} ${cur.active}`, `${name} ${active}`);
+      await c.query("update problem_category set name = $2, active = $3, name_en = $4 where id = $1", [id, name, active, nameEn]);
+      await log(c, actor, "problem_category", id, "EDIT", "name/name_en/active", `${cur.name} / ${cur.name_en} ${cur.active}`, `${name} / ${nameEn} ${active}`);
       return id;
     }
-    const r = await one<{ id: number }>(c, "insert into problem_category(name) values ($1) returning id", [name]);
-    await log(c, actor, "problem_category", r!.id, "CREATE", "name", null, name);
+    const r = await one<{ id: number }>(c, "insert into problem_category(name, name_en) values ($1, $2) returning id", [name, nameEn]);
+    await log(c, actor, "problem_category", r!.id, "CREATE", "name", null, `${name} / ${nameEn}`);
     return r!.id;
   });
 }

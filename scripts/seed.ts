@@ -143,9 +143,7 @@ async function main() {
     await mrLine(mr3, 2, pl4, iWhite, 50);
   }
 
-  for (const name of ["Printing / finishing", "Dimension", "Damaged", "Wrong item", "Quantity short", "Other"]) {
-    await c.query("insert into problem_category(name) values ($1)", [name]);
-  }
+  // Reasons (Kategori masalah): migration 018 holds the Bahasa list with English names; nothing to add here.
 
   // Working-day calendar: weekends off; Indonesian national holidays and cuti bersama come from migration 012.
   await c.query(`

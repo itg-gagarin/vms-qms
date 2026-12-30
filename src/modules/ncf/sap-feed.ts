@@ -131,7 +131,7 @@ async function importRow(c: PoolClient, r: SapMrregRow, batch: number, s: Stats,
   // Supplier and item: SAP is the source of their names
   const sup = (await one<{ id: number; inserted: boolean }>(c,
     `insert into supplier(sap_vendor_code, name) values ($1, $2)
-     on conflict (sap_vendor_code) do update set name = excluded.name returning id, (xmax = 0) as inserted`,
+     on conflict (sap_vendor_code) do update set name = excluded.name, source = 'SAP' returning id, (xmax = 0) as inserted`,
     [vendor, str(r["Vendor Name"]) || vendor]))!;
   if (sup.inserted) s.suppliers++;
   const item = (await one<{ id: number; inserted: boolean }>(c,

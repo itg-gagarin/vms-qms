@@ -20,7 +20,7 @@ import { nowWibLocal } from "@/modules/ncf/purchasing";
 import { AppError, fmtDate, fmtDateTime } from "@/platform/util";
 import { ReplyFiles } from "@/components/ncf/reply-files";
 import { directUploads } from "@/platform/files";
-import { closeAction, decideAction, markReturnedAction, markSentAction, recordReceiptAction } from "../actions";
+import { cancelNcfAction, closeAction, decideAction, markReturnedAction, markSentAction, recordReceiptAction } from "../actions";
 import { getT } from "@/platform/i18n-server";
 
 const MESSAGES: Record<string, string> = {
@@ -31,6 +31,7 @@ const MESSAGES: Record<string, string> = {
   closed: "NCF closed.",
   sent: "Marked as sent. The supplier's response clock is running.",
   "returned-reply": "Supplier's reply recorded and the clock stopped. Verify it and close the NCF.",
+  cancelled: "NCF cancelled. It is void and is not sent; QC and the approvers are told your reason.",
   "receipt-recorded": "Supplier's receipt recorded now. It prints as stage 4, Diterima supplier.",
 };
 
@@ -98,7 +99,7 @@ export default async function NcfPage({ params, searchParams }: { params: Promis
           </div>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-3 lg:grid-cols-6">
             {([
-              ["No. MRReg", d.mrreg_no ?? "–", true],
+              ["No. MRReg", d.source === "MANUAL" ? t("Manual (no MRReg)") : d.mrreg_no ?? "–", d.source !== "MANUAL"],
               ["No. PO", d.po_no ?? "–", true],
               [t("Business Unit"), d.bu_name, false],
               ["Tanggal Masuk", fmtDate(d.receipt_date), true],
@@ -302,6 +303,23 @@ async function SendPanel({ d }: { d: NcfDetail }) {
           </div>
           <div><Submit className="btn btn-advance">{t("Mark as sent")}</Submit></div>
         </ActionForm>
+      </div>
+      {/* Purchasing checks the NCF before sending; one that does not hold up is cancelled here (owner's decision, 30 Dec 2026). */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+        <p className="text-foreground/80">{t("Checked it and it does not hold up? Cancel it instead of sending it.")}</p>
+        <Modal label={t("Cancel NCF")} icon={<X size={16} aria-hidden="true" />} buttonClassName="btn border-red-200 text-red-700 hover:bg-red-50"
+          title={t("Cancel NCF {ncf_no}", { ncf_no: d.ncf_no })}
+          description={t("The NCF becomes void and is not sent to the supplier. QC and the approvers are told your reason.")}>
+          <ModalForm action={cancelNcfAction} className="flex flex-col gap-4">
+            <input type="hidden" name="id" value={d.id} />
+            <div className="flex flex-col gap-2">
+              <label htmlFor="cancel-reason" className="label">{t("Reason for cancelling")}</label>
+              <ReasonChips target="cancel-reason" reasons={["Barang sudah sesuai spesifikasi PO.", "Masalah sudah diselesaikan langsung dengan supplier.", "NCF ganda untuk penerimaan yang sama.", "Data NCF tidak sesuai dengan penerimaan."]} />
+              <textarea id="cancel-reason" name="reason" rows={3} required minLength={10} maxLength={1000} className="input" autoFocus />
+            </div>
+            <div><Submit className="btn border-red-200 text-red-700 hover:bg-red-50">{t("Cancel NCF")}</Submit></div>
+          </ModalForm>
+        </Modal>
       </div>
     </Section>
   );

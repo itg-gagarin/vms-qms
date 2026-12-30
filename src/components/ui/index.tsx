@@ -136,12 +136,20 @@ export function Shell({ children }: { children: ReactNode }) {
 export type Crumb = { label: string; href?: string };
 
 /** Breadcrumbs, the page title, a line of context and the page's actions. */
-export async function PageHead({ title, sub, crumbs, children }: { title: ReactNode; sub?: ReactNode; crumbs?: Crumb[]; children?: ReactNode }) {
+/**
+ * Page title, breadcrumb and the page's buttons (`children`). `phoneAction` is a compact button for phones, shown at the
+ * right of the breadcrumb; with it, `children` show from the sm breakpoint up instead of wrapping under the text.
+ */
+export async function PageHead({ title, sub, crumbs, children, phoneAction }: {
+  title: ReactNode; sub?: ReactNode; crumbs?: Crumb[]; children?: ReactNode; phoneAction?: ReactNode;
+}) {
   const t = await getT();
   return (
     <div className="flex flex-col gap-2">
+      {phoneAction && (!crumbs || crumbs.length === 0) && <div className="flex justify-end sm:hidden">{phoneAction}</div>}
       {crumbs && crumbs.length > 0 && (
-        <nav aria-label={t("Breadcrumb")} className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+        <div className="flex items-center justify-between gap-3">
+        <nav aria-label={t("Breadcrumb")} className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center gap-1">
               {i > 0 && <ChevronRight size={14} aria-hidden="true" className="text-zinc-300" />}
@@ -149,13 +157,15 @@ export async function PageHead({ title, sub, crumbs, children }: { title: ReactN
             </span>
           ))}
         </nav>
+        {phoneAction && <div className="shrink-0 sm:hidden">{phoneAction}</div>}
+        </div>
       )}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl leading-tight font-semibold tracking-tight">{typeof title === "string" ? t(title) : title}</h1>
           {sub && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{typeof sub === "string" ? t(sub) : sub}</p>}
         </div>
-        {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+        {children && <div className={`flex flex-wrap items-center gap-2 ${phoneAction ? "max-sm:hidden" : ""}`}>{children}</div>}
       </div>
     </div>
   );

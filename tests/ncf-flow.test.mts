@@ -25,7 +25,7 @@ const header = (over: Partial<HeaderInput> = {}): HeaderInput => ({
   inspect_time: "11:30",
   goods_status: "FAILED",
   hold_note: "",
-  problem_category_id: "1",
+  problem_category_ids: ["1"],
   problem_desc: "Printing jelek di bagian belakang box.",
   follow_up: "Retur. Barang 1: 100. Barang 2: 65.",
   ...over,
@@ -190,7 +190,7 @@ describe("Supplier without email: form sent another way", () => {
     id = await ncf.createDraft(users.qc, await mrreg("260014212"), at("2026-11-12 10:00"));
     const [l] = await lines(id);
     await ncf.addItem(users.qc, id, l.id, 20, 3, 0);
-    await ncf.updateHeader(users.qc, id, header({ goods_status: "HOLD", hold_note: "Menunggu konfirmasi PPIC", problem_category_id: "2" }));
+    await ncf.updateHeader(users.qc, id, header({ goods_status: "HOLD", hold_note: "Menunggu konfirmasi PPIC", problem_category_ids: ["2"] }));
     await ncf.addEvidence(users.qc, id, [photo("kaki.png", "d")], "");
     await ncf.submit(users.qc, id, PW, at("2026-11-12 11:00"));
     for (const u of ["qcm", "whs", "gm"]) await ncf.decide(users[u], id, "APPROVED", PW, "", at("2026-11-12 14:00"));
@@ -277,29 +277,58 @@ describe("Access rules", () => {
     assert.ok(qcDrafts.every((d) => qcAll.some((r) => r.id === d.id)));
   });
 
-  test("an MRReg with several POs: QC chooses the PO in the draft; items come only from that PO", async () => {
+  test("an MRReg with several POs: QC ticks one or more; items come only from the ticked POs", async () => {
     const mr = await mrreg("260014390");
     const po = (await one<{ id: number }>(pool, "select id from purchase_order where po_no = '260010390'"))!.id;
     const first = (await one<{ id: number }>(pool, "select id from purchase_order where po_no = '260009812'"))!.id;
     const elsewhere = (await one<{ id: number }>(pool, "select id from purchase_order where po_no = '260010245'"))!.id;
     const id = await ncf.createDraft(users.qc, mr, at("2026-11-13 08:05"));
-    assert.equal((await ncf.getNcf(users.qc, id)).po_id, null, "several POs: none is picked for QC");
+    assert.deepEqual((await ncf.getNcf(users.qc, id)).po_ids, [], "several POs: none is picked for QC");
     assert.deepEqual((await ncf.mrregPos(id)).map((p) => p.po_no), ["260009812", "260010390"]);
-    assert.equal((await lines(id)).length, 0, "no items until the PO is chosen");
+    assert.equal((await lines(id)).length, 0, "no items until a PO is chosen");
     const anyLine = (await one<{ id: number }>(pool, "select id from mrreg_line where mrreg_id = $1 limit 1", [mr]))!.id;
     await assert.rejects(ncf.addItem(users.qc, id, anyLine, 5, 1, 0), /Choose the PO/);
-    await assert.rejects(ncf.setPo(users.qc, id, elsewhere), /not on the MRReg/);
-    await ncf.setPo(users.qc, id, po);
+    await assert.rejects(ncf.setPos(users.qc, id, [elsewhere]), /not on the MRReg/);
+    await assert.rejects(ncf.setPos(users.qc, id, []), /at least one PO/);
+    await ncf.setPos(users.qc, id, [po]);
     const ls = await lines(id);
     assert.deepEqual(ls.map((l) => l.po_no), ["260010390"]);
     const blackLine = (await one<{ id: number }>(pool,
       "select l.id from mrreg_line l join po_line pl on pl.id = l.po_line_id where l.mrreg_id = $1 and pl.po_id <> $2", [mr, po]))!.id;
     await assert.rejects(ncf.addItem(users.qc, id, blackLine, 5, 1, 0), /this MRReg and PO/);
     await ncf.addItem(users.qc, id, ls[0].id, 5, 1, 0);
-    await assert.rejects(ncf.setPo(users.qc, id, first), /Remove the 1 item/);
-    assert.equal((await ncf.getNcf(users.qc, id)).po_no, "260010390");
+    // Both POs ticked: the other PO's lines can be added too, and the form shows both numbers.
+    await ncf.setPos(users.qc, id, [po, first]);
+    assert.equal((await lines(id)).length, ls.length + 1);
+    await ncf.addItem(users.qc, id, blackLine, 5, 1, 0);
+    const d = await ncf.getNcf(users.qc, id);
+    assert.equal(d.po_no, "260009812, 260010390");
+    assert.deepEqual(d.items.map((i) => i.po_no).sort(), ["260009812", "260010390"]);
+    assert.deepEqual((await ncf.mrregPos(id)).map((p) => [p.chosen, p.items]), [[true, 1], [true, 1]]);
+    // A PO with items on the NCF cannot be unticked.
+    await assert.rejects(ncf.setPos(users.qc, id, [po]), /Remove the 1 item\(s\) of PO 260009812/);
     const actions = (await ncf.auditTrail(id)).map((a) => a.action);
     assert.ok(actions.includes("SET_PO"));
+  });
+
+  test("several reasons: in Bahasa with their English names, kept in order, only active ones", async () => {
+    // The draft of the test above (MRReg 260014390).
+    const draft = (await one<{ id: number }>(pool, "select id from ncf where status = 'DRAFT' and mrreg_id = $1", [await mrreg("260014390")]))!.id;
+    const cats = await ncf.problemCategories();
+    assert.deepEqual(cats.map((c) => c.name).sort(), [
+      "Dimensi tidak sesuai", "Jumlah kurang", "Kemasan rusak", "Lainnya", "Rusak / cacat", "Salah barang / spesifikasi", "Warna / finishing tidak sesuai",
+    ]);
+    assert.equal(cats.at(-1)!.name, "Lainnya", "Lainnya is last");
+    const pick = (n: string) => String(cats.find((c) => c.name === n)!.id);
+    await ncf.updateHeader(users.qc, draft, header({ problem_category_ids: [pick("Rusak / cacat"), pick("Kemasan rusak")] }));
+    let d = await ncf.getNcf(users.qc, draft);
+    assert.equal(d.problem_category_ids.length, 2);
+    assert.equal(d.problem_category, "Rusak / cacat; Kemasan rusak");
+    assert.equal(d.problem_category_en, "Damaged / defective; Damaged packaging");
+    await ncf.updateHeader(users.qc, draft, header({ problem_category_ids: [pick("Lainnya")] }));
+    d = await ncf.getNcf(users.qc, draft);
+    assert.equal(d.problem_category, "Lainnya");
+    await assert.rejects(ncf.updateHeader(users.qc, draft, header({ problem_category_ids: ["999999"] })), /Unknown reason/);
   });
 
   test("each department sees only its stages; drafts stay with QC", async () => {
@@ -316,7 +345,7 @@ describe("Access rules", () => {
     };
     await only("qc", ["DRAFT", "WAITING_APPROVAL", "CLOSED", "VOID"]);
     await only("qcm", ["WAITING_APPROVAL", "APPROVED", "CLOSED", "VOID"]);
-    await only("pur", ["APPROVED", "SENT", "RESPONDED", "CLOSED"]);
+    await only("pur", ["APPROVED", "SENT", "RESPONDED", "CLOSED", "VOID"]);
     // Asking for a status outside the department's stages returns nothing, not an error.
     assert.equal((await ncf.listNcf(users.pur, "all", "DRAFT")).length, 0);
   });

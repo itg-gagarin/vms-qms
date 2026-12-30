@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  BarChart3, Bell, Building2, ChevronDown, ChevronsUpDown, ClipboardCheck, Factory, FileText, FileWarning, Check, House, KeyRound, Languages, LogOut, Menu,
+  BarChart3, Bell, Building2, ChevronDown, ChevronsUpDown, ClipboardCheck, Factory, FileText, FilePen, FileWarning, Check, House, KeyRound, Languages, LogOut, Menu,
   PanelLeftClose, PanelLeftOpen, PenLine, Plus, Search, Send, SlidersHorizontal, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -21,7 +21,7 @@ import { logoutAction } from "@/app/login/actions";
 import { LanguageSwitch, useLocale, useSetLocale, useT } from "@/components/i18n";
 import { LOCALE_NAMES, LOCALES } from "@/platform/i18n";
 
-export type NavIcon = "home" | "ncf" | "receipt" | "mail" | "settings" | "chart" | "supplier";
+export type NavIcon = "home" | "ncf" | "receipt" | "manual" | "mail" | "settings" | "chart" | "supplier";
 /** A sub-link that is the parent's page with one query value, e.g. /ncf?status=DRAFT. */
 export type NavChild = { label: string; param: string; value: string; count?: number };
 export type NavItem = { href: string; label: string; icon: NavIcon; children?: NavChild[]; count?: number };
@@ -35,7 +35,7 @@ export type CentreAction = { href: string; label: string; icon: "plus" | "sign" 
 // Lucide is the single icon source (shadcn/ui default).
 const ICONS: Record<NavIcon, LucideIcon> = {
   home: House,
-  ncf: FileWarning, receipt: ClipboardCheck, mail: Send, settings: SlidersHorizontal, chart: BarChart3, supplier: Factory,
+  ncf: FileWarning, receipt: ClipboardCheck, manual: FilePen, mail: Send, settings: SlidersHorizontal, chart: BarChart3, supplier: Factory,
 };
 
 /** The item whose href is the longest prefix of the path, so /ncf/new marks its own item, not /ncf. */

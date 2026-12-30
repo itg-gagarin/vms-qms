@@ -32,12 +32,11 @@ export async function apiNcfs(f: ApiFilter) {
     and ($3::text is null or n.status = $3) and ($4::text is null or s.sap_vendor_code = $4) and ($5::text is null or b.code = $5)`;
   const params = [f.from, f.to, f.status ?? null, f.supplier ?? null, f.bu ?? null];
   const from = `from ncf n join supplier s on s.id = n.supplier_id join business_unit b on b.id = n.bu_id
-    left join mrreg m on m.id = n.mrreg_id left join purchase_order po on po.id = n.po_id
-    left join problem_category pc on pc.id = n.problem_category_id left join supplier_request r on r.ncf_id = n.id`;
+    left join mrreg m on m.id = n.mrreg_id left join supplier_request r on r.ncf_id = n.id`;
   const [rows, total] = await Promise.all([
     q(pool,
       `select n.id, n.ncf_no, n.status, b.code as business_unit, s.sap_vendor_code as supplier_code, s.name as supplier_name,
-              m.mrreg_no, po.po_no, n.sj_no, n.sj_date, n.receipt_date, n.inspect_date, n.goods_status, pc.name as problem_category,
+              m.mrreg_no, ncf_po_nos(n.id) as po_no, n.sj_no, n.sj_date, n.receipt_date, n.inspect_date, n.goods_status, ncf_reasons(n.id) as problem_category,
               n.problem_desc, n.follow_up, n.current_version as version,
               n.created_at, (select min(v.submitted_at) from ncf_version v where v.ncf_id = n.id) as submitted_at, n.approved_at,
               r.sent_at, r.responded_at, n.closed_at,
@@ -45,9 +44,9 @@ export async function apiNcfs(f: ApiFilter) {
               case when r.sent_at is not null then working_days_between(n.approved_at, r.sent_at) end as send_working_days,
               coalesce(r.response_working_days, case when r.sent_at is not null and r.responded_at is null then working_days_between(r.sent_at, now()) end) as response_working_days,
               (r.sent_at is not null and r.responded_at is null) as waiting_for_supplier,
-              coalesce((select json_agg(json_build_object('item_code', i.sap_material_code, 'item_name', i.description, 'qty_received', ni.qty_received::float,
+              coalesce((select json_agg(json_build_object('item_code', coalesce(i.sap_material_code, ni.item_code), 'item_name', coalesce(i.description, ni.item_name), 'qty_received', ni.qty_received::float,
                           'qty_sample', ni.qty_sample::float, 'qty_defect', ni.qty_defect::float, 'qty_return', ni.qty_return::float) order by ni.id)
-                        from ncf_item ni join item i on i.id = ni.item_id where ni.ncf_id = n.id), '[]') as items
+                        from ncf_item ni left join item i on i.id = ni.item_id where ni.ncf_id = n.id), '[]') as items
        ${from} where ${where} order by n.created_at desc, n.id desc limit ${f.size} offset ${(f.page - 1) * f.size}`, params),
     one<{ n: number }>(pool, `select count(*)::int as n ${from} where ${where}`, params),
   ]);

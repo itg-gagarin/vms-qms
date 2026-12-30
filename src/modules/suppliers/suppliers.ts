@@ -76,8 +76,8 @@ export async function getSupplier(actor: Actor, id: number) {
     ),
     q<{ id: number; ncf_no: string; status: NcfStatus; created_at: Date; po_no: string | null; sent_at: Date | null; response_working_days: number | null }>(
       pool,
-      `select n.id, n.ncf_no, n.status, n.created_at, po.po_no, r.sent_at, r.response_working_days
-       from ncf n left join purchase_order po on po.id = n.po_id left join supplier_request r on r.ncf_id = n.id
+      `select n.id, n.ncf_no, n.status, n.created_at, ncf_po_nos(n.id) as po_no, r.sent_at, r.response_working_days
+       from ncf n left join supplier_request r on r.ncf_id = n.id
        where n.supplier_id = $1 and n.status = any($2) order by n.created_at desc limit 50`,
       [id, seen],
     ),

@@ -1,9 +1,10 @@
 import Image from "next/image";
 import QRCode from "qrcode";
 import type { NcfDetail } from "@/modules/ncf";
-import { FORM_CODE, GOODS_STATUS } from "@/modules/ncf/labels";
+import { FORM_CODE } from "@/modules/ncf/labels";
 import { appUrl, fmtDate, fmtDateTime, fmtTime } from "@/platform/util";
 import logo from "./integra-group-logo.png";
+import { PRINT_TEXT, type PrintLang } from "./print-text";
 
 const B = "border-slate-900";
 
@@ -21,12 +22,15 @@ function Qr({ svg, label, href }: { svg: string; label: string; href: string }) 
 }
 
 type PrintMeta = { kind: "COPY" | "DRAFT" | "VOID"; copy: number; printedBy: string; printedAt: Date; external?: boolean };
+type L = (typeof PRINT_TEXT)[PrintLang];
 
 /**
  * The two-page A4 record, laid out as the paper form FR/IG/ALL/QA/QUAC/001 Rev.01 (FORM_CODE): Arial, as the template.
- * Page 2 is printed from approval on, and always on the supplier's copy for them to fill in.
+ * Page 2 is printed from approval on, and always on the supplier's copy for them to fill in. `lang` picks Bahasa (the
+ * paper form) or English: same layout, other words.
  */
-export async function PrintForm({ d, meta, pages }: { d: NcfDetail; meta: PrintMeta; pages: 1 | 2 }) {
+export async function PrintForm({ d, meta, pages, lang = "id" }: { d: NcfDetail; meta: PrintMeta; pages: 1 | 2; lang?: PrintLang }) {
+  const L = PRINT_TEXT[lang];
   const docUrl = d.version ? `${appUrl()}/v/${d.version.verify_code}` : "";
   // Every copy, the supplier's included, carries live QR codes: anyone holding the paper or PDF can scan them to check
   // the number, version and signatures on the read-only /v pages. They lead to nothing else in the system.
@@ -34,7 +38,7 @@ export async function PrintForm({ d, meta, pages }: { d: NcfDetail; meta: PrintM
   const sigUrls = d.approvals.map((a) => (a.decision === "APPROVED" && a.verify_code ? `${appUrl()}/v/s/${a.verify_code}` : ""));
   const sigQrs = await Promise.all(sigUrls.map((u) => (u ? qrSvg(u, 46) : null)));
   const totals = d.items.reduce(
-    (t, i) => ({ r: t.r + i.qty_received, s: t.s + i.qty_sample, c: t.c + i.qty_defect, x: t.x + i.qty_return }),
+    (t, i) => ({ r: t.r + (i.qty_received ?? 0), s: t.s + (i.qty_sample ?? 0), c: t.c + i.qty_defect, x: t.x + i.qty_return }),
     { r: 0, s: 0, c: 0, x: 0 },
   );
   const kinds = new Set(d.evidence.filter((e) => e.capa_response_id === null).map((e) => e.kind));
@@ -42,7 +46,7 @@ export async function PrintForm({ d, meta, pages }: { d: NcfDetail; meta: PrintM
   const rows = Math.max(5, d.items.length);
   const stamp = meta.kind === "COPY" ? null : meta.kind;
 
-  const ctx: SheetCtx = { ncfNo: d.ncf_no, version: d.version?.version_no, docQr, docUrl, meta, pages, stamp };
+  const ctx: SheetCtx = { ncfNo: d.ncf_no, version: d.version?.version_no, docQr, docUrl, meta, pages, stamp, L };
 
   const sheet = "sheet relative mx-auto my-6 flex h-[1123px] w-[794px] flex-col gap-2 bg-white p-10 font-[Arial,Helvetica,sans-serif] text-[13px] leading-snug text-slate-900 shadow-lg";
 
@@ -51,36 +55,36 @@ export async function PrintForm({ d, meta, pages }: { d: NcfDetail; meta: PrintM
       <div className={sheet}>
         <Watermark ctx={ctx} />
         <div className={`flex min-h-0 flex-1 flex-col border ${B}`}>
-          <Head ctx={ctx} part="Bagian 1 - Diisi Integra" />
+          <Head ctx={ctx} part={L.part1} />
           <div className={`grid shrink-0 grid-cols-2 border-b ${B}`}>
             <div className={`border-r ${B} px-2.5 py-1.5`}><b>BUSINESS UNIT:</b> {d.bu_name}</div>
-            <div className="px-2.5 py-1.5"><b>Tanggal Buat:</b> {fmtDate(d.created_at)}</div>
+            <div className="px-2.5 py-1.5"><b>{L.created}:</b> {fmtDate(d.created_at)}</div>
           </div>
-          <Band>IDENTIFIKASI MASALAH</Band>
+          <Band>{L.identify}</Band>
           <div className="grid shrink-0 grid-cols-2">
             {[
-              ["No. Komplain", d.ncf_no, "Tanggal Masuk", fmtDate(d.receipt_date)],
-              ["Nama Supplier", d.supplier_name, "Tanggal Periksa", fmtDate(d.inspect_date)],
-              ["No. SJ", d.sj_no ?? "", "Jam Periksa", d.inspect_time],
-              ["Tanggal SJ", fmtDate(d.sj_date), "No. PO", poNos],
+              [L.complaintNo, d.ncf_no, L.receiptDate, fmtDate(d.receipt_date)],
+              [L.supplier, d.supplier_name, L.inspectDate, fmtDate(d.inspect_date)],
+              [L.sj, d.sj_no ?? "", L.inspectTime, d.inspect_time],
+              [L.sjDate, fmtDate(d.sj_date), L.po, poNos],
             ].map(([l1, v1, l2, v2]) => (
               <div key={l1} className="contents">
-                <div className={`flex gap-1.5 border-b border-r ${B} px-2.5 py-1.5`}><span className="w-[110px] shrink-0 font-semibold">{l1}</span>: {v1}</div>
-                <div className={`flex gap-1.5 border-b ${B} px-2.5 py-1.5`}><span className="w-[110px] shrink-0 font-semibold">{l2}</span>: {v2}</div>
+                <div className={`flex gap-1.5 border-b border-r ${B} px-2.5 py-1.5`}><span className="w-[118px] shrink-0 font-semibold">{l1}</span>: {v1}</div>
+                <div className={`flex gap-1.5 border-b ${B} px-2.5 py-1.5`}><span className="w-[118px] shrink-0 font-semibold">{l2}</span>: {v2}</div>
               </div>
             ))}
           </div>
-          <Band>PENYIMPANGAN YANG TERJADI</Band>
+          <Band>{L.deviation}</Band>
           <table className="w-full shrink-0 border-collapse">
             <thead>
               <tr className="[&>th]:border-b [&>th]:border-r [&>th]:border-slate-900 [&>th]:px-1.5 [&>th]:py-1 [&>th]:font-semibold [&>th:last-child]:border-r-0">
                 <th className="w-[30px]">No</th>
-                <th className="text-left">Nama Barang</th>
-                <th className="w-[160px] text-left">Kode Barang</th>
-                <th className="w-[62px] text-right leading-tight">Jumlah Datang</th>
-                <th className="w-[62px] text-right leading-tight">Jumlah Sample</th>
-                <th className="w-[62px] text-right leading-tight">Jumlah Cacat</th>
-                <th className="w-[62px] text-right leading-tight">Qty Retur</th>
+                <th className="text-left">{L.itemName}</th>
+                <th className="w-[160px] text-left">{L.itemCode}</th>
+                <th className="w-[66px] text-right leading-tight">{L.received}</th>
+                <th className="w-[66px] text-right leading-tight">{L.sample}</th>
+                <th className="w-[66px] text-right leading-tight">{L.defect}</th>
+                <th className="w-[66px] text-right leading-tight">{L.ret}</th>
               </tr>
             </thead>
             <tbody className="[&_td]:border-b [&_td]:border-r [&_td]:border-slate-900 [&_td]:px-1.5 [&_td]:py-1 [&_td:last-child]:border-r-0">
@@ -107,8 +111,8 @@ export async function PrintForm({ d, meta, pages }: { d: NcfDetail; meta: PrintM
             </tbody>
           </table>
           <div className={`flex shrink-0 items-center gap-4 border-b ${B} px-2.5 py-2`}>
-            <span className="text-[14px] font-bold">Status:</span>
-            {Object.entries(GOODS_STATUS).map(([k, label]) => (
+            <span className="text-[14px] font-bold">{L.status}:</span>
+            {Object.entries(L.goods).map(([k, label]) => (
               <span key={k} className={`inline-flex items-center gap-1.5 ${d.goods_status === k ? "font-bold" : ""}`}>
                 <span aria-hidden className={`inline-flex size-[14px] items-center justify-center border-[1.5px] ${B} text-[11px] leading-none`}>
                   {d.goods_status === k ? "✓" : ""}
@@ -119,27 +123,27 @@ export async function PrintForm({ d, meta, pages }: { d: NcfDetail; meta: PrintM
           </div>
           <div className={`flex min-h-0 flex-1 border-b ${B}`}>
             <div className={`flex-1 border-r ${B}`}>
-              <div className={`border-b ${B} py-1 text-center font-bold`}>Masalah yang Ditemukan</div>
+              <div className={`border-b ${B} py-1 text-center font-bold`}>{L.problem}</div>
               <div className="whitespace-pre-line p-2.5">
-                <b>Kategori:</b> {d.problem_category}
+                <b>{L.category}:</b> {lang === "en" ? d.problem_category_en : d.problem_category}
                 {"\n"}
                 {d.problem_desc}
               </div>
             </div>
             <div className="flex-1">
-              <div className={`border-b ${B} py-1 text-center font-bold`}>Tindak Lanjut dari Integra</div>
+              <div className={`border-b ${B} py-1 text-center font-bold`}>{L.followUp}</div>
               <div className="whitespace-pre-line p-2.5">{d.follow_up}</div>
             </div>
           </div>
           <div className={`shrink-0 border-b ${B} px-2.5 py-1.5`}>
-            <b>Keterangan konfirmasi (setelah 24 jam):</b> {d.goods_status === "HOLD" ? d.hold_note : "tidak berlaku"}
+            <b>{L.holdNote}:</b> {d.goods_status === "HOLD" ? d.hold_note : L.na}
           </div>
           <div className={`flex shrink-0 items-center gap-4 border-b ${B} px-2.5 py-1.5`}>
-            <b>Bukti terlampir:</b>
+            <b>{L.evidence}:</b>
             {(["PHOTO", "VIDEO", "DOC", "NOTE"] as const).map((k) => (
               <span key={k} className="inline-flex items-center gap-1.5">
                 <span aria-hidden className={`inline-flex size-[14px] items-center justify-center border-[1.5px] ${B} text-[11px]`}>{kinds.has(k) ? "✓" : ""}</span>
-                {{ PHOTO: "Foto", VIDEO: "Video", DOC: "Dokumen", NOTE: "Catatan" }[k]}
+                {L.kinds[k]}
               </span>
             ))}
           </div>
@@ -150,14 +154,14 @@ export async function PrintForm({ d, meta, pages }: { d: NcfDetail; meta: PrintM
                 <div className="flex h-[78px] items-center gap-2 px-2">
                   {a?.decision === "APPROVED" ? (
                     <>
-                      {sigQrs[k] && <Qr svg={sigQrs[k]!} href={sigUrls[k]} label={`QR tanda tangan ${a?.signer_name}`} />}
-                      <span className="text-[11px] leading-tight">Disetujui secara elektronik<br />{fmtDateTime(a?.decided_at)}</span>
+                      {sigQrs[k] && <Qr svg={sigQrs[k]!} href={sigUrls[k]} label={`${L.sigQr} ${a?.signer_name}`} />}
+                      <span className="text-[11px] leading-tight">{L.signed}<br />{fmtDateTime(a?.decided_at)}</span>
                     </>
                   ) : (
-                    <span className="text-[11px] text-slate-600">{a ? "Belum ditandatangani" : ""}</span>
+                    <span className="text-[11px] text-slate-600">{a ? L.notSigned : ""}</span>
                   )}
                 </div>
-                <div className="px-2 pb-1.5 text-[11px]">({a?.signer_name ?? " Nama "}) - Tgl: {a?.decision === "APPROVED" ? fmtDate(a.decided_at) : ""}</div>
+                <div className="px-2 pb-1.5 text-[11px]">({a?.signer_name ?? L.name}) - {L.date}: {a?.decision === "APPROVED" ? fmtDate(a.decided_at) : ""}</div>
               </div>
             ))}
           </div>
@@ -169,44 +173,44 @@ export async function PrintForm({ d, meta, pages }: { d: NcfDetail; meta: PrintM
         <div className={sheet}>
           <Watermark ctx={ctx} />
           <div className={`flex min-h-0 flex-1 flex-col border ${B}`}>
-            <Head ctx={ctx} part="Bagian 2 - Respons supplier dan penutupan" />
+            <Head ctx={ctx} part={L.part2} />
             <div className={`grid shrink-0 grid-cols-2 border-b ${B}`}>
-              <div className={`border-r ${B} px-2.5 py-1.5`}><b>No. Komplain:</b> {d.ncf_no}</div>
-              <div className="px-2.5 py-1.5"><b>Nama Supplier:</b> {d.supplier_name}</div>
+              <div className={`border-r ${B} px-2.5 py-1.5`}><b>{L.complaintNo}:</b> {d.ncf_no}</div>
+              <div className="px-2.5 py-1.5"><b>{L.supplier}:</b> {d.supplier_name}</div>
             </div>
-            <Band>CORRECTIVE DAN PREVENTIVE - DIISI SUPPLIER</Band>
-            <Box label="Akar masalah" value={d.capa?.received_via === "PURCHASING" ? "Lihat balasan supplier, tersimpan di VMS." : d.capa?.root_cause} />
-            <Box label="Corrective action" value={d.capa?.corrective_action} sideLabel="Target selesai" side={fmtDate(d.capa?.target_date)} />
-            <Box label="Preventive action" value={d.capa?.preventive_action} sideLabel="Berlaku mulai:" side={fmtDate(d.capa?.effective_from)} />
+            <Band>{L.capaBand}</Band>
+            <Box label={L.rootCause} value={d.capa?.received_via === "PURCHASING" ? L.seeReply : d.capa?.root_cause} />
+            <Box label={L.corrective} value={d.capa?.corrective_action} sideLabel={L.targetDate} side={fmtDate(d.capa?.target_date)} />
+            <Box label={L.preventive} value={d.capa?.preventive_action} sideLabel={L.effective} side={fmtDate(d.capa?.effective_from)} />
             <div className={`grid shrink-0 grid-cols-2 border-b ${B}`}>
-              <div className={`border-r ${B} px-2.5 py-1.5`}><b>Penanggung jawab supplier:</b> {d.capa?.responder_name}</div>
-              <div className="px-2.5 py-1.5"><b>Jabatan:</b> {d.capa?.responder_position}</div>
+              <div className={`border-r ${B} px-2.5 py-1.5`}><b>{L.responder}:</b> {d.capa?.responder_name}</div>
+              <div className="px-2.5 py-1.5"><b>{L.position}:</b> {d.capa?.responder_position}</div>
             </div>
-            <Band>VERIFIKASI DAN PENUTUPAN - DIISI INTEGRA</Band>
+            <Band>{L.verifyBand}</Band>
             {/* Closing takes no verification note (owner's decision): the box shows the note only on NCFs closed before 008. */}
             <Box
-              label="Hasil verifikasi atas respons supplier"
+              label={L.verifyResult}
               value={d.closure_note}
-              sideLabel="Ditutup oleh:"
+              sideLabel={L.closedBy}
               side={d.closed_at ? `${d.closed_by_name ?? ""}\n${fmtDate(d.closed_at)}` : ""}
             />
-            <Band>JEJAK WAKTU - DICATAT SISTEM</Band>
+            <Band>{L.timeBand}</Band>
             <table className="w-full shrink-0 border-collapse [&_td]:border-b [&_td]:border-r [&_td]:border-slate-900 [&_td]:px-2.5 [&_td]:py-1 [&_td:last-child]:border-r-0 [&_th]:border-b [&_th]:border-r [&_th]:border-slate-900 [&_th]:px-2.5 [&_th]:py-1 [&_th]:text-left [&_th:last-child]:border-r-0">
               <thead>
-                <tr><th>Tahap</th><th className="w-[150px]">Tanggal</th><th className="w-[110px]">Jam</th><th className="w-[170px]">Oleh</th></tr>
+                <tr><th>{L.stage}</th><th className="w-[150px]">{L.dateCol}</th><th className="w-[110px]">{L.time}</th><th className="w-[170px]">{L.by}</th></tr>
               </thead>
               <tbody>
                 {(
                   [
-                    ["1. NCF dibuat", d.created_at, d.created_by_name],
-                    ["2. Disetujui", d.approved_at, d.approvals.at(-1)?.signer_name],
-                    ["3. Dikirim Integra ke supplier", d.request?.sent_at, d.request?.sent_by_name],
+                    [L.steps[0], d.created_at, d.created_by_name],
+                    [L.steps[1], d.approved_at, d.approvals.at(-1)?.signer_name],
+                    [L.steps[2], d.request?.sent_at, d.request?.sent_by_name],
                     // Recorded by Purchasing from the supplier's confirmation; older link-sent NCFs kept when the link was first opened.
                     d.request?.supplier_received_at
-                      ? ["4. Diterima supplier", d.request.supplier_received_at, d.request.receipt_recorded_by_name]
-                      : ["4. Diterima supplier", d.request?.first_opened_at, d.supplier_name],
-                    ["5. Direspons supplier", d.request?.responded_at, d.capa?.received_via === "PURCHASING" ? d.capa.recorded_by_name : d.capa?.responder_name],
-                    ["6. Closed", d.closed_at, d.closed_by_name],
+                      ? [L.steps[3], d.request.supplier_received_at, d.request.receipt_recorded_by_name]
+                      : [L.steps[3], d.request?.first_opened_at, d.supplier_name],
+                    [L.steps[4], d.request?.responded_at, d.capa?.received_via === "PURCHASING" ? d.capa.recorded_by_name : d.capa?.responder_name],
+                    [L.steps[5], d.closed_at, d.closed_by_name],
                   ] as [string, Date | null | undefined, string | null | undefined][]
                 ).map(([l, t, who]) => (
                   <tr key={l} className="h-[28px]"><td>{l}</td><td>{fmtDate(t)}</td><td>{fmtTime(t)}</td><td>{t ? who : ""}</td></tr>
@@ -214,7 +218,7 @@ export async function PrintForm({ d, meta, pages }: { d: NcfDetail; meta: PrintM
               </tbody>
             </table>
             <div className="shrink-0 px-2.5 py-2">
-              <b>Waktu respons supplier:</b> {d.request?.response_working_days ?? "…"} Hari kerja, dihitung dari tahap 3 sampai tahap 5.
+              <b>{L.responseTime}</b> {d.request?.response_working_days ?? "…"} {L.responseTail}
             </div>
           </div>
           <Foot ctx={ctx} page={2} />
@@ -232,6 +236,7 @@ type SheetCtx = {
   meta: PrintMeta;
   pages: 1 | 2;
   stamp: string | null;
+  L: L;
 };
 
 function Head({ ctx, part }: { ctx: SheetCtx; part: string }) {
@@ -246,13 +251,13 @@ function Head({ ctx, part }: { ctx: SheetCtx; part: string }) {
       </div>
       <div className={`flex w-[150px] items-center gap-2 border-l ${B} px-2.5`}>
         {ctx.docQr ? (
-          <Qr svg={ctx.docQr} href={ctx.docUrl} label="QR verifikasi dokumen" />
+          <Qr svg={ctx.docQr} href={ctx.docUrl} label={ctx.L.docQr} />
         ) : (
           <span className="flex size-[60px] shrink-0 items-center justify-center border border-dashed text-[11px]">QR</span>
         )}
         <span className="text-[11px] leading-tight">
-          {ctx.meta.external ? <b className="block text-[12px]">Salinan untuk supplier</b> : <b className="block text-[12px]">Versi {ctx.version ?? "–"}</b>}
-          Pindai untuk cek keaslian
+          {ctx.meta.external ? <b className="block text-[12px]">{ctx.L.supplierCopy}</b> : <b className="block text-[12px]">{ctx.L.version} {ctx.version ?? "–"}</b>}
+          {ctx.L.scan}
         </span>
       </div>
     </div>
@@ -267,14 +272,14 @@ function Foot({ ctx, page }: { ctx: SheetCtx; page: number }) {
   return (
     <>
       <div className="flex shrink-0 justify-between gap-4 text-[11px] text-slate-700">
-        <span>Tembusan: Purchasing - PPIC - Arsip QC Incoming Material</span>
+        <span>{ctx.L.cc}</span>
         <span>{FORM_CODE}</span>
       </div>
       <div className="flex shrink-0 justify-between gap-4 text-[11px] text-slate-700">
         <span>
-          Dicetak dari VMS: {fmtDate(ctx.meta.printedAt)}, {fmtTime(ctx.meta.printedAt)} WIB, {ctx.meta.printedBy} · Cetakan ke-{ctx.meta.copy}
+          {ctx.L.printed}: {fmtDate(ctx.meta.printedAt)}, {fmtTime(ctx.meta.printedAt)} WIB, {ctx.meta.printedBy} · {ctx.L.copyNo}{ctx.meta.copy}
         </span>
-        <span>Halaman {page} dari {ctx.pages}</span>
+        <span>{ctx.L.page(page, ctx.pages)}</span>
       </div>
     </>
   );

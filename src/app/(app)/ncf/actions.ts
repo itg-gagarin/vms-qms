@@ -44,7 +44,7 @@ export async function saveHeaderAction(_: ActionState, d: FormData) {
       inspect_time: s(d, "inspect_time"),
       goods_status: s(d, "goods_status"),
       hold_note: s(d, "hold_note"),
-      problem_category_id: s(d, "problem_category_id"),
+      problem_category_ids: d.getAll("problem_category_id").map(String),
       problem_desc: s(d, "problem_desc"),
       follow_up: s(d, "follow_up"),
     });
@@ -154,13 +154,74 @@ export async function markReturnedAction(_: ActionState, d: FormData): Promise<A
   redirect(`/ncf/${id(d)}?msg=returned-reply`);
 }
 
-/** QC picks the PO of the draft (one MRReg can hold several POs of the same supplier). */
-export async function setPoAction(_: ActionState, d: FormData) {
+/** QC ticks the draft's POs (one MRReg can hold several POs of the same supplier). */
+export async function setPosAction(_: ActionState, d: FormData) {
   const user = await requireUser();
   return run(async () => {
-    await ncf.setPo(user, id(d), Number(d.get("po_id")));
-    return { ok: "PO set. Items now come from this PO." };
+    await ncf.setPos(user, id(d), d.getAll("po_id").map(Number));
+    return { ok: "POs saved. Items now come from these POs." };
   });
+}
+
+const supplierOf = (d: FormData): ncf.ManualSupplier => {
+  const picked = Number(d.get("supplier_id"));
+  return picked > 0 ? { supplierId: picked } : { name: s(d, "supplier_name"), code: s(d, "supplier_code") };
+};
+
+/** A manual NCF, for goods with no MRReg or PO in SAP. */
+export async function createManualDraftAction(_: ActionState, d: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  let newId = 0;
+  try {
+    newId = await ncf.createManualDraft(user, { ...supplierOf(d), buId: Number(d.get("bu_id")) });
+  } catch (e) {
+    if (e instanceof AppError) return { error: e.message };
+    throw e;
+  }
+  redirect(`/ncf/${newId}/edit`);
+}
+
+export async function saveManualHeaderAction(_: ActionState, d: FormData) {
+  const user = await requireUser();
+  return run(async () => {
+    await ncf.updateManualHeader(user, id(d), {
+      ...supplierOf(d),
+      po_no: s(d, "po_no"),
+      sj_no: s(d, "sj_no"),
+      sj_date: s(d, "sj_date"),
+      receipt_date: s(d, "receipt_date"),
+    });
+    return { ok: "Saved." };
+  });
+}
+
+export async function addManualItemAction(_: ActionState, d: FormData) {
+  const user = await requireUser();
+  return run(async () => {
+    await ncf.addManualItem(user, id(d), {
+      itemId: Number(d.get("item_id")) || undefined,
+      code: s(d, "item_code"),
+      name: s(d, "item_name"),
+      uom: s(d, "uom"),
+      received: s(d, "qty_received"),
+      sample: s(d, "qty_sample"),
+      defect: s(d, "qty_defect"),
+      ret: s(d, "qty_return"),
+    });
+    return { ok: "Item added." };
+  });
+}
+
+/** Purchasing cancels an approved NCF that does not hold up, with the reason. */
+export async function cancelNcfAction(_: ActionState, d: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  try {
+    await ncf.cancelNcf(user, id(d), s(d, "reason"));
+  } catch (e) {
+    if (e instanceof AppError) return { error: e.message };
+    throw e;
+  }
+  redirect(`/ncf/${id(d)}?msg=cancelled`);
 }
 
 export async function closeAction(_: ActionState, d: FormData): Promise<ActionState> {
@@ -172,4 +233,15 @@ export async function closeAction(_: ActionState, d: FormData): Promise<ActionSt
     throw e;
   }
   redirect(`/ncf/${id(d)}?msg=closed`);
+}
+
+/** The item master search behind the manual NCF's item picker. */
+export async function searchItemsAction(term: string) {
+  const user = await requireUser();
+  try {
+    return await ncf.searchItems(user, term);
+  } catch (e) {
+    if (e instanceof AppError) return [];
+    throw e;
+  }
 }

@@ -26,7 +26,7 @@ async function sentNcf(sentAt: string) {
   const id = await ncf.createDraft(users.qc, mr, at("2026-11-02 08:00"));
   await ncf.updateHeader(users.qc, id, {
     inspect_date: "2026-11-02", inspect_time: "08:00", goods_status: "FAILED", hold_note: "",
-    problem_category_id: "1", problem_desc: "Printing jelek di bagian belakang box.", follow_up: "Retur semua.",
+    problem_category_ids: ["1"], problem_desc: "Printing jelek di bagian belakang box.", follow_up: "Retur semua.",
   });
   const [l] = await ncf.mrregLines(id);
   await ncf.addItem(users.qc, id, l.id, 10, 2, 100);

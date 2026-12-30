@@ -1,16 +1,12 @@
-import { Building, Plus, Search } from "lucide-react";
+import { Building, Search } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ClickableRow } from "@/components/ui/clickable-row";
-import { Modal } from "@/components/ui/modal";
-import { ModalForm } from "@/components/ui/modal-form";
-import { Submit } from "@/components/ui/action-form";
 import { EmptyState, PageHead, Pager, paging, Shell, TableCard } from "@/components/ui";
 import { requireUser } from "@/platform/auth";
 import { hasRole } from "@/platform/access";
 import { listSuppliers, SUPPLIER_ROLES } from "@/modules/suppliers";
 import { fmtDate } from "@/platform/util";
-import { createSupplierAction } from "./actions";
 import { getT } from "@/platform/i18n-server";
 
 export default async function SuppliersPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; size?: string }> }) {
@@ -26,20 +22,6 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
     <Shell>
       <PageHead title={t("Supplier Master")} crumbs={[{ label: t("Purchasing") }, { label: t("Supplier Master") }]}
         sub={t("Vendors from SAP, the people who receive NCFs, and how fast each supplier replies.")}>
-        <Modal label={t("Add supplier")} title={t("Add supplier")} icon={<Plus size={16} aria-hidden="true" />} buttonClassName="btn btn-commit"
-          description={t("For a vendor that is not in an SAP export yet. The vendor code must match SAP.")}>
-          <ModalForm action={createSupplierAction} className="flex flex-col gap-4">
-            <div>
-              <label htmlFor="new-code" className="label">{t("SAP vendor code")}</label>
-              <input id="new-code" name="code" required minLength={3} maxLength={20} className="input num uppercase" placeholder="VLP00412" autoComplete="off" />
-            </div>
-            <div>
-              <label htmlFor="new-name" className="label">{t("Supplier name")}</label>
-              <input id="new-name" name="name" required minLength={2} className="input" placeholder={t("Name, PT")} />
-            </div>
-            <div className="flex justify-end"><Submit className="btn btn-commit">{t("Add supplier")}</Submit></div>
-          </ModalForm>
-        </Modal>
       </PageHead>
 
       <TableCard

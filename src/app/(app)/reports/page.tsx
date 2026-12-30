@@ -6,7 +6,7 @@ import { requireUser } from "@/platform/auth";
 import { selectedBu } from "@/platform/business-units";
 import { hasRole } from "@/platform/access";
 import { isNcfStatus, STATUS_LABEL, type NcfStatus } from "@/modules/ncf/labels";
-import { dashboard, EXPORT_ROLES, REPORT_ROLES, supplierOptions, type ReportFilter } from "@/modules/ncf/reports";
+import { dashboard, REPORT_ROLES, supplierOptions, type ReportFilter } from "@/modules/ncf/reports";
 import { AppError, wib } from "@/platform/util";
 import { getT } from "@/platform/i18n-server";
 
@@ -35,13 +35,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     if (!(e instanceof AppError)) throw e;
     error = e.message;
   }
-  const canExport = hasRole(user, EXPORT_ROLES);
   const qs = new URLSearchParams(Object.entries({ from: filter.from, to: filter.to, status: filter.status ?? "", supplier: sp.supplier ?? "" }).filter(([, v]) => v));
 
   return (
     <Shell>
       <PageHead title={t("NCF Reports")} crumbs={[{ label: t("Analytics") }, { label: t("NCF Reports") }]} sub={t("How fast suppliers reply, and how fast we approve and send. Response times count working days.")}>
-        {canExport && <a href={`/api/ncf/export?${qs}`} className="btn"><Download size={16} aria-hidden="true" /> {t("Export Excel")}</a>}
+        <a href={`/api/ncf/export?${qs}`} className="btn"><Download size={16} aria-hidden="true" /> {t("Export Excel")}</a>
       </PageHead>
 
       {/* Filters in one row above the figures */}

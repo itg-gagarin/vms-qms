@@ -13,7 +13,7 @@ const PW = "demo1234";
 
 before(async () => {
   rebuildDb();
-  for (const l of ["qc", "qcm", "whs", "gm", "pur", "pch", "admin"]) {
+  for (const l of ["qc", "qcm", "whs", "gm", "pur", "pch", "audit", "admin"]) {
     const u = await one<{ id: number }>(pool, "select id from app_user where email = $1", [`${l}@demo.local`]);
     users[l] = (await loadActor(pool, u!.id))!;
   }
@@ -119,15 +119,31 @@ describe("Reports and export", () => {
     assert.equal(d.kpi.responded, replied[0].n);
     assert.ok(d.suppliers.length > 0 && d.monthly.length > 0);
 
-    await assert.rejects(rep.exportXlsx(users.pur, period), /role/);
+    // Whoever has the Reports menu downloads the workbook (owner's decision, 30 Dec 2026), with the same scope as its dashboard.
+    for (const u of [users.qc, users.pur, users.pch, users.audit, users.admin]) assert.ok((await rep.exportXlsx(u, period)).ncfs > 0);
     const x = await rep.exportXlsx(users.qcm, period);
     const submitted = await q<{ n: number }>(pool, "select count(*)::int as n from ncf where status <> 'DRAFT'");
     assert.equal(x.ncfs, submitted[0].n, "approvers export every submitted NCF, not drafts");
     const ExcelJS = (await import("exceljs")).default;
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(new Uint8Array(x.buffer).buffer);
-    assert.deepEqual(wb.worksheets.map((w) => w.name), ["NCF", "Items"]);
-    assert.equal(wb.getWorksheet("NCF")!.rowCount - 1, x.ncfs);
+    assert.deepEqual(wb.worksheets.map((w) => w.name),
+      ["Summary", "By Status", "By Month", "By Supplier", "By Category", "NCFs", "Items", "Approvals"]);
+    assert.equal(wb.getWorksheet("NCFs")!.rowCount - 1, x.ncfs);
+    assert.equal(wb.getWorksheet("Items")!.rowCount - 1, x.items);
+    assert.equal(wb.getWorksheet("Approvals")!.rowCount - 1, x.approvals);
+    const signed = await q<{ n: number }>(pool, "select count(*)::int as n from ncf_approval where decision is not null");
+    assert.equal(x.approvals, signed[0].n, "one row per signature, every version");
+    // The figures match the dashboard: status counts add up to the NCFs, the summary carries the KPIs.
+    const perStatus = wb.getWorksheet("By Status")!.getSheetValues().slice(2).reduce((t, r) => t + Number((r as unknown[])[2] ?? 0), 0);
+    assert.equal(perStatus, x.ncfs, "status rows add up to the NCF sheet");
+    const sum = wb.getWorksheet("Summary")!.getSheetValues().map((r) => (r as unknown[] | undefined)?.slice(1, 3)).filter(Boolean) as unknown[][];
+    assert.ok(sum.some(([l, v]) => l === "Raised" && v === x.ncfs));
+    assert.ok(sum.some(([l, v]) => l === "Waiting for reply" && v === d.kpi.waiting));
+    assert.equal(wb.getWorksheet("NCFs")!.getRow(1).getCell(1).value, "NCF No.", "English headers");
+    const english = Object.values((await import("../src/modules/ncf/labels.ts")).STATUS_LABEL);
+    const statuses = (wb.getWorksheet("NCFs")!.getColumn(2).values as unknown[]).slice(2);
+    assert.ok(statuses.length > 0 && statuses.every((v) => english.includes(String(v))), "English status names");
     await assert.rejects(rep.dashboard(users.qc, { from: "2026-12-31", to: "2026-01-01" }), /starts after it ends/);
   });
 });
@@ -136,13 +152,12 @@ describe("Supplier Master", () => {
   test("Purchasing, PCH and Super Admin manage suppliers and contacts; QC cannot; every change is audited", async () => {
     const sup = await import("../src/modules/suppliers/index.ts");
     await assert.rejects(sup.listSuppliers(users.qc, ""), /role/);
-    await assert.rejects(sup.createSupplier(users.qc, { code: "VLP09999", name: "Uji Coba, PT" }), /role/);
     const { rows, total } = await sup.listSuppliers(users.pur, "VLP", 1, 10);
     assert.ok(total >= 2 && rows.every((r) => r.code.startsWith("VLP")));
 
-    const id = await sup.createSupplier(users.pch, { code: " vlp09999 ", name: "Uji Coba, PT" });
-    await assert.rejects(sup.createSupplier(users.admin, { code: "VLP09999", name: "Lain, PT" }), /already exists/);
-    await assert.rejects(sup.createSupplier(users.pur, { code: "a b", name: "X, PT" }), /Vendor code/);
+    // Suppliers come only from SAP with their MRReg: the Supplier Master has no way to add one.
+    assert.equal("createSupplier" in sup, false);
+    const id = (await one<{ id: number }>(pool, "insert into supplier(sap_vendor_code, name) values ('VLP09999', 'Uji Coba, PT') returning id::int as id"))!.id;
     await assert.rejects(sup.saveContact(users.pur, { id: null, supplierId: id, name: "Tanpa Kontak", email: "", phone: "", active: true, ncf: true }), /email or a phone/);
     const c = await sup.saveContact(users.pur, { id: null, supplierId: id, name: "Rina (QA)", email: "QA@ujicoba.demo", phone: "", active: true, ncf: true });
     await sup.saveContact(users.pur, { id: c, supplierId: id, name: "Rina (QA)", email: "qa@ujicoba.demo", phone: "0812", active: false, ncf: true });
@@ -153,7 +168,7 @@ describe("Supplier Master", () => {
     assert.equal(s.name, "Uji Coba Sejahtera, PT");
     assert.deepEqual(s.contacts.map((x) => [x.email, x.active]), [["qa@ujicoba.demo", false]]);
     const log = await q<{ action: string }>(pool, "select action from audit_log where entity = 'supplier' and entity_id = $1 order by id", [id]);
-    assert.deepEqual(log.map((l) => l.action), ["CREATE_SUPPLIER", "ADD_CONTACT", "EDIT_CONTACT", "RENAME_SUPPLIER"]);
+    assert.deepEqual(log.map((l) => l.action), ["ADD_CONTACT", "EDIT_CONTACT", "RENAME_SUPPLIER"]);
 
     // The NCF history shows only the stages the department works with: Purchasing never sees drafts.
     const premier = (await one<{ id: number }>(pool, "select id from supplier where sap_vendor_code = 'VLP00412'"))!.id;

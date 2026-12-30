@@ -10,8 +10,6 @@ import { AppError } from "@/platform/util";
 
 export const SUPPLIER_ROLES: Role[] = ["PURCHASING", "PCH_DIV_HEAD"];
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-/** SAP vendor codes in the export: three letters and five digits (e.g. VLP00412). Other codes are allowed but must be plain. */
-const CODE = /^[A-Z0-9][A-Z0-9-]{2,19}$/;
 
 const log = (c: PoolClient, actor: Actor, id: number, action: string, field: string | null, newValue: string | null) =>
   audit(c, { entity: "supplier", entityId: id, action, field: field ?? undefined, newValue, actorType: "USER", actorId: actor.id });
@@ -85,20 +83,6 @@ export async function getSupplier(actor: Actor, id: number) {
     ),
   ]);
   return { ...s, contacts, stats: stats!, ncfs };
-}
-
-/** A vendor not in an SAP export yet. The SAP vendor code is the key the export will match later. */
-export async function createSupplier(actor: Actor, f: { code: string; name: string }) {
-  requireRole(actor, SUPPLIER_ROLES);
-  const code = f.code.trim().toUpperCase(), name = f.name.trim();
-  if (!CODE.test(code)) throw new AppError("Vendor code: letters and digits as in SAP, e.g. VLP00412.");
-  if (name.length < 2) throw new AppError("Supplier name is required.");
-  return tx(async (c) => {
-    if (await one(c, "select 1 from supplier where sap_vendor_code = $1", [code])) throw new AppError(`Vendor code ${code} already exists.`);
-    const r = await one<{ id: number }>(c, "insert into supplier(sap_vendor_code, name) values ($1,$2) returning id", [code, name]);
-    await log(c, actor, r!.id, "CREATE_SUPPLIER", null, `${code} ${name}`);
-    return r!.id;
-  });
 }
 
 /** Rename a supplier (the vendor code stays: it is SAP's key). */

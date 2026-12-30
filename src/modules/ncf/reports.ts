@@ -7,8 +7,8 @@ import { one, pool, q } from "@/platform/db";
 import { STATUS_LABEL, type NcfStatus } from "./labels";
 import { AppError } from "@/platform/util";
 
+/** Who has the Reports menu, and so the Excel workbook (owner's decision, 30 Dec 2026). Super Admin counts as each of them. */
 export const REPORT_ROLES: Role[] = ["QC_INSPECTOR", "NCF_APPROVER", "PURCHASING", "PCH_DIV_HEAD", "AUDITOR"];
-export const EXPORT_ROLES: Role[] = ["QC_INSPECTOR", "NCF_APPROVER", "AUDITOR"];
 
 export type ReportFilter = { from: string; to: string; status?: NcfStatus; supplierId?: number; buId?: number };
 
@@ -82,15 +82,15 @@ export async function dashboard(actor: Actor, f: ReportFilter) {
        ${base} group by 1 order by 1`,
       w.params,
     ),
-    q<{ id: number; name: string; ncfs: number; responded: number; avg_wd: number | null; max_wd: number | null; waiting: number; oldest_wait: number | null; on_time: number }>(
+    q<{ id: number; code: string; name: string; ncfs: number; responded: number; avg_wd: number | null; max_wd: number | null; waiting: number; oldest_wait: number | null; on_time: number }>(
       pool,
-      `select s.id, s.name, count(*)::int as ncfs, count(r.responded_at)::int as responded,
+      `select s.id, s.sap_vendor_code as code, s.name, count(*)::int as ncfs, count(r.responded_at)::int as responded,
               round(avg(r.response_working_days), 1)::float as avg_wd, max(r.response_working_days) as max_wd,
               count(*) filter (where n.status = 'SENT')::int as waiting,
               max(working_days_between(r.sent_at, now())) filter (where n.status = 'SENT') as oldest_wait,
               count(*) filter (where r.response_working_days <= $${tp})::int as on_time
        from ncf n join supplier s on s.id = n.supplier_id left join supplier_request r on r.ncf_id = n.id
-       where ${w.sql} group by s.id, s.name
+       where ${w.sql} group by s.id, s.sap_vendor_code, s.name
        -- Worst delay first, counting replies still outstanding: a supplier who never answers is the least responsive.
        order by greatest(coalesce(max(r.response_working_days), 0),
                          coalesce(max(working_days_between(r.sent_at, now())) filter (where n.status = 'SENT'), 0)) desc,
@@ -113,9 +113,18 @@ export async function supplierOptions(actor: Actor) {
   return q<{ id: number; name: string }>(pool, "select id, name from supplier order by name");
 }
 
-/** One .xlsx: sheet "NCF" one row per NCF, sheet "Items" one row per item. */
+const DECISION: Record<string, string> = { APPROVED: "Approved", RETURNED: "Returned", REJECTED: "Rejected" };
+const GOODS: Record<string, string> = { HOLD: "Hold (wait for confirmation)", FAILED: "Failed – return", OTHER: "Other" };
+
+/**
+ * The Reports dashboard as one .xlsx, same filters and scope as the page: the figures first ("Summary", "By Status",
+ * "By Month", "By Supplier", "By Category"), then the records behind them one row each ("NCFs", "Items", and
+ * "Approvals", one row per signature on every version). English only, for everyone (owner's decision); the data
+ * stays as entered (supplier names, problem descriptions, comments).
+ */
 export async function exportXlsx(actor: Actor, f: ReportFilter) {
-  requireRole(actor, EXPORT_ROLES);
+  requireRole(actor, REPORT_ROLES);
+  const d = await dashboard(actor, f);
   const w = where(actor, f, { drafts: true });
   const rows = await q<Record<string, unknown>>(
     pool,
@@ -158,8 +167,58 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
     w.params,
   );
 
+  const approvals = await q<Record<string, unknown>>(
+    pool,
+    `select n.ncf_no, n.status, s.name as supplier, v.version_no, a.step_no,
+            case when a.step_no = 0 then 'QC' else coalesce(cs.approver_title, a.signer_position) end as step,
+            a.signer_name, a.signer_position, a.decision, a.comment, v.submitted_at, a.decided_at,
+            working_days_between(v.submitted_at, a.decided_at) as wd
+     from ncf_approval a join ncf_version v on v.id = a.ncf_version_id join ncf n on n.id = v.ncf_id
+     join supplier s on s.id = n.supplier_id
+     left join approval_chain_step cs on cs.bu_id = n.bu_id and cs.step_no = a.step_no
+     where a.decision is not null and ${w.sql} order by n.created_at, v.version_no, a.step_no`,
+    w.params,
+  );
+  const named = async (sql: string, id?: number) => (id ? (await one<{ name: string }>(pool, sql, [id]))?.name : undefined);
+  const supplierName = await named("select name from supplier where id = $1", f.supplierId);
+  const buName = await named("select name from business_unit where id = $1", f.buId);
+
   const wb = new ExcelJS.Workbook();
-  wb.creator = "VMS · NCF";
+  wb.creator = "ITG Digital NCF";
+  const k = d.kpi;
+  const pct = (a: number, b: number) => (b ? Math.round((1000 * a) / b) / 10 : "");
+  const summary = wb.addWorksheet("Summary");
+  summary.columns = [{ key: "a", width: 44 }, { key: "b", width: 30 }];
+  const head = (text: string) => { const r = summary.addRow([text]); r.font = { bold: true }; };
+  head("NCF Report · ITG Digital NCF");
+  summary.addRow(["Period (date the NCF was raised)", `${f.from.split("-").reverse().join("/")} – ${f.to.split("-").reverse().join("/")}`]);
+  summary.addRow(["Status", f.status ? STATUS_LABEL[f.status] : "All statuses"]);
+  summary.addRow(["Supplier", supplierName ?? "All suppliers"]);
+  summary.addRow(["Business Unit", buName ?? "All units you may see"]);
+  summary.addRow(["Downloaded by", actor.name]);
+  summary.addRow(["Downloaded at (WIB)", new Date(Date.now() + 7 * 3600_000)]).getCell(2).numFmt = "dd/mm/yyyy hh:mm";
+  summary.addRow([]);
+  head("NCFs");
+  for (const [label, v] of [["Raised", k.raised], ["Open", k.open], ["Closed", k.closed], ["Void", k.void]] as const) summary.addRow([label, v]);
+  summary.addRow([]);
+  head(`Supplier response (target ${d.target} working days)`);
+  for (const [label, v] of [
+    ["Replied", k.responded],
+    ["Median response (working days)", k.median_wd ?? ""],
+    ["Average response (working days)", k.avg_wd ?? ""],
+    ["Replied on time", k.on_time],
+    ["% on time (of those replied)", pct(k.on_time, k.responded)],
+    ["Waiting for reply", k.waiting],
+    [`Waiting more than ${d.target} working days`, k.waiting_late],
+    ["Longest wait (working days)", k.oldest_wd ?? ""],
+  ] as const) summary.addRow([label, v]);
+  summary.addRow([]);
+  head("Integra speed");
+  summary.addRow(["Average approval, submitted → approved (working days)", k.approval_wd ?? ""]);
+  summary.addRow(["Average send, approved → sent (working days)", k.send_wd ?? ""]);
+  summary.addRow(["% defect (defects / samples)", k.defect_rate ?? ""]);
+  summary.getColumn(2).alignment = { horizontal: "left" };
+
   const sheet = (name: string, cols: [string, string, number][], data: Record<string, unknown>[]) => {
     const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
     ws.columns = cols.map(([key, header, width]) => ({ key, header, width }));
@@ -169,6 +228,7 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
       ws.addRow(Object.fromEntries(cols.map(([k]) => {
         const v = r[k];
         if (k === "status") return [k, STATUS_LABEL[v as NcfStatus] ?? v];
+        if (k === "goods_status") return [k, GOODS[v as string] ?? v ?? ""];
         // Excel has no time zone: write WIB wall-clock time, and plain dates as dates.
         if (v instanceof Date) return [k, new Date(v.getTime() + 7 * 3600_000)];
         if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return [k, new Date(`${v}T00:00:00Z`)];
@@ -181,23 +241,38 @@ export async function exportXlsx(actor: Actor, f: ReportFilter) {
     }
     return ws;
   };
-  sheet("NCF", [
-    ["ncf_no", "No. Komplain", 14], ["status", "Status", 20], ["bu", "Business Unit", 18], ["supplier_code", "Vendor Code", 12],
-    ["supplier", "Supplier", 26], ["mrreg_no", "No. MRReg", 16], ["po_no", "No. PO", 14], ["sj_no", "No. SJ", 14],
-    ["sj_date", "Tanggal SJ", 12], ["receipt_date", "Tanggal Masuk", 13], ["inspect_date", "Tanggal Periksa", 14], ["inspect_time", "Jam Periksa", 10],
-    ["goods_status", "Status barang", 12], ["category", "Kategori", 18], ["problem_desc", "Uraian masalah", 40], ["follow_up", "Tindak lanjut", 30],
-    ["items", "Items", 7], ["qty_received", "Jumlah Datang", 12], ["qty_sample", "Jumlah Sample", 12], ["qty_defect", "Jumlah Cacat", 12],
-    ["qty_return", "Qty Retur", 10], ["created_by", "Dibuat oleh", 16], ["created_at", "Dibuat", 16], ["submitted_at", "Diajukan", 16],
-    ["current_version", "Versi", 7], ["approved_at", "Disetujui", 16], ["signatures", "Tanda tangan", 60],
-    ["link_generated_at", "Dikirim ke supplier (jam mulai)", 22], ["returned_at", "Balasan diterima (jam berhenti)", 22],
-    ["response_working_days", "Respons (hari kerja)", 12], ["waiting_working_days", "Menunggu (hari kerja)", 12],
-    ["reply_files", "File balasan supplier", 12], ["closed_at", "Ditutup", 16], ["closed_by", "Ditutup oleh", 16],
-    ["void_reason", "Alasan void", 30],
+  sheet("By Status", [["status", "Status", 24], ["n", "NCFs", 10]],
+    ["DRAFT", "WAITING_APPROVAL", "APPROVED", "SENT", "RESPONDED", "CLOSED", "VOID"].map((st) => ({ status: st, n: d.byStatus.find((b) => b.status === st)?.n ?? 0 })));
+  sheet("By Month", [["month", "Month", 10], ["raised", "NCFs raised", 12], ["responded", "Replied", 10], ["avg_wd", "Average response (working days)", 18]], d.monthly);
+  sheet("By Supplier", [
+    ["code", "Vendor Code", 12], ["name", "Supplier", 34], ["ncfs", "NCFs", 7], ["responded", "Replied", 9],
+    ["avg_wd", "Average response (working days)", 18], ["max_wd", "Longest response (working days)", 18], ["on_time", "On time", 9],
+    ["on_time_pct", "% on time", 10], ["waiting", "Waiting for reply", 12], ["oldest_wait", "Longest wait (working days)", 18],
+  ], d.suppliers.map((x) => ({ ...x, on_time_pct: pct(x.on_time, x.responded) })));
+  sheet("By Category", [["name", "Problem category", 28], ["n", "NCFs", 10]], d.categories);
+  sheet("NCFs", [
+    ["ncf_no", "NCF No.", 14], ["status", "Status", 22], ["bu", "Business Unit", 18], ["supplier_code", "Vendor Code", 12],
+    ["supplier", "Supplier", 26], ["mrreg_no", "MRReg No.", 16], ["po_no", "PO No.", 14], ["sj_no", "Delivery Note No.", 16],
+    ["sj_date", "Delivery Note Date", 14], ["receipt_date", "Receipt Date", 13], ["inspect_date", "Inspection Date", 14], ["inspect_time", "Inspection Time", 10],
+    ["goods_status", "Goods Status", 18], ["category", "Problem Category", 18], ["problem_desc", "Problem Description", 40], ["follow_up", "Follow-up", 30],
+    ["items", "Items", 7], ["qty_received", "Qty Received", 12], ["qty_sample", "Qty Sampled", 12], ["qty_defect", "Qty Defective", 12],
+    ["qty_return", "Qty Returned", 12], ["created_by", "Created By", 16], ["created_at", "Created At", 16], ["submitted_at", "Submitted At", 16],
+    ["current_version", "Version", 8], ["approved_at", "Approved At", 16], ["signatures", "Signatures", 60],
+    ["link_generated_at", "Sent to Supplier (clock starts)", 22], ["returned_at", "Reply Received (clock stops)", 22],
+    ["response_working_days", "Response (working days)", 14], ["waiting_working_days", "Waiting (working days)", 14],
+    ["reply_files", "Supplier Reply Files", 12], ["closed_at", "Closed At", 16], ["closed_by", "Closed By", 16],
+    ["void_reason", "Void Reason", 30],
   ], rows);
   sheet("Items", [
-    ["ncf_no", "No. Komplain", 14], ["status", "Status", 20], ["supplier", "Supplier", 26], ["po_no", "No. PO", 14],
-    ["item_code", "Kode Barang", 24], ["item_name", "Nama Barang", 36], ["uom", "UoM", 7], ["qty_received", "Jumlah Datang", 12],
-    ["qty_sample", "Jumlah Sample", 12], ["qty_defect", "Jumlah Cacat", 12], ["defect_pct", "% Cacat", 9], ["qty_return", "Qty Retur", 10],
+    ["ncf_no", "NCF No.", 14], ["status", "Status", 22], ["supplier", "Supplier", 26], ["po_no", "PO No.", 14],
+    ["item_code", "Item Code", 24], ["item_name", "Item Description", 36], ["uom", "UoM", 7], ["qty_received", "Qty Received", 12],
+    ["qty_sample", "Qty Sampled", 12], ["qty_defect", "Qty Defective", 12], ["defect_pct", "% Defective", 10], ["qty_return", "Qty Returned", 12],
   ], items);
-  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), ncfs: rows.length, items: items.length };
+  sheet("Approvals", [
+    ["ncf_no", "NCF No.", 14], ["status", "NCF Status", 22], ["supplier", "Supplier", 26], ["version_no", "Version", 8],
+    ["step_no", "Step", 6], ["step", "Step Role", 22], ["signer_name", "Signer", 20], ["signer_position", "Position When Signed", 22],
+    ["decision", "Decision", 11], ["comment", "Comment", 40], ["submitted_at", "Version Submitted At", 18], ["decided_at", "Decided At", 16],
+    ["wd", "Submitted → Decided (working days)", 18],
+  ], approvals.map((a) => ({ ...a, decision: DECISION[a.decision as string] ?? a.decision })));
+  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), ncfs: rows.length, items: items.length, approvals: approvals.length };
 }

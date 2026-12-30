@@ -954,4 +954,5 @@ export const ID: Record<string, string> = {
   "Type the item on a manual NCF.": "Di NCF manual, barang diketik.",
   "Write why the NCF is cancelled (10 to 1,000 characters).": "Tulis alasan NCF dibatalkan (10 sampai 1.000 karakter).",
   "NCF {ncf_no} was cancelled by Purchasing": "NCF {ncf_no} dibatalkan oleh Purchasing",
+  "Manual": "Manual",
 };
